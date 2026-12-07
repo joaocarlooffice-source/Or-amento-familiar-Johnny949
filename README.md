@@ -16,6 +16,7 @@ Aplicativo web/PWA de **gestão financeira mensal para casal (orçamento familia
 - **Modo privacidade** — olhinho no topo oculta/borra todos os valores em R$.
 - **Dark mode + light mode** — dark profundo (`#09090B`, cards `#18181B`); claro `#F8FAFC`; destaque esmeralda.
 - **Backup** — exportar CSV, exportar/importar backup JSON.
+- **Compartilhar por arquivo** — gera um único arquivo `.orcamento.json` com todos os dados e orçamentos para enviar por WhatsApp/e-mail; quem recebe importa com prévia e escolhe substituir tudo ou mesclar sem duplicar.
 - **PWA** — instalável na tela inicial (manifest + service worker), mobile-first.
 
 ## 🧱 Stack
@@ -46,6 +47,27 @@ Para sincronizar a família na nuvem:
 1. Crie um projeto em [supabase.com](https://supabase.com) e rode `supabase/schema.sql` no SQL Editor (tabelas `households`, `members`, `categories`, `transactions`, `cards`, `goals`, `planned`, com RLS habilitado).
 2. Copie `.env.example` para `.env` e preencha `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`.
 3. O app detecta a configuração automaticamente (`src/lib/supabase.ts`); a sincronização bidirecional completa está no roadmap (Fase 2).
+
+## 📤 Compartilhar o orçamento por arquivo
+
+Sim — e já está no app, sem precisar de conta em nuvem. O app gera **um único arquivo** com todos os dados e orçamentos e oferece a importação dele em outro celular.
+
+### Passo a passo
+
+1. No app, vá em **Configurações → Compartilhar com a família**.
+2. Toque em **"Gerar arquivo do orçamento"** (baixa `orcamento-familiar-AAAA-MM-DD.orcamento.json`) ou em **"Compartilhar…"** (abre o menu do celular para enviar direto por WhatsApp, e-mail etc.).
+3. Quem receber abre o app no celular dele, vai no mesmo lugar e toca em **"Importar arquivo do orçamento"**, escolhendo o arquivo recebido.
+4. O app mostra uma **prévia** (família, data de exportação e contagens) e oferece duas opções:
+   - **Substituir tudo** — apaga os dados atuais do aparelho e coloca os do arquivo no lugar (faça um backup antes, se quiser guardar uma cópia).
+   - **Mesclar com meus dados** — mantém o que já existe e só adiciona o que ainda não existe, sem duplicar lançamentos, cartões, metas ou valores planejados (comparação por id; nome da família e saldo inicial não são mesclados).
+
+### O que vai no arquivo
+
+Lançamentos (incluindo parcelas e recorrências), categorias com teto mensal, cartões (titular, limite, fechamento, vencimento), metas/caixinhas e todos os valores planejados da grade de 12 meses — no formato versionado `orcamento-familiar-share` v1 (ver `src/lib/share.ts`). O backup JSON antigo da v1 continua sendo aceito na importação.
+
+### Limitação
+
+Isso **não é sincronização em tempo real**: o arquivo é uma foto do orçamento naquele momento. Quando algo mudar, gere e envie um arquivo novo. Para os dois verem e editarem o mesmo orçamento ao mesmo tempo, use a sincronização Supabase (seção acima).
 
 ## 🗂️ Arquitetura
 

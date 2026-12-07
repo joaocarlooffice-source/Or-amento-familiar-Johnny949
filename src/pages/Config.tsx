@@ -6,6 +6,7 @@ import {
   Download,
   Pencil,
   Plus,
+  Share2,
   Tags,
   Trash2,
   Upload,
@@ -16,6 +17,7 @@ import { formatBRL } from '../lib/format';
 import { categoryIcon, ICON_OPTIONS } from '../lib/icons';
 import { CATEGORY_COLORS } from '../data/seed-categories';
 import { exportJSON, importJSON } from '../lib/storage';
+import { buildShareFile, mergeStates, parseShareFile, type ParsedShare } from '../lib/share';
 import { isSupabaseConfigured } from '../lib/supabase';
 import type { Category, CategoryKind } from '../types';
 import { Money } from '../components/ui/Money';
@@ -74,6 +76,8 @@ function SectionTitle({ icon: Icon, title, description }: { icon: typeof Users; 
 export function Config() {
   const { state, dispatch, toast } = useApp();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const shareFileInputRef = useRef<HTMLInputElement>(null);
+  const [sharePreview, setSharePreview] = useState<ParsedShare | null>(null);
 
   // ── Família ──
   const [householdName, setHouseholdName] = useState(state.householdName);
@@ -175,6 +179,85 @@ export function Config() {
     } finally {
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
+  };
+
+  // ── Arquivo compartilhável do orçamento (.orcamento.json) ──
+  const handleGenerateShare = () => {
+    const file = buildShareFile(state);
+    downloadFile(file.filename, file.content, 'application/json');
+    toast({
+      title: 'Arquivo do orçamento gerado',
+      description: `${file.summary.transactions} lançamentos · ${file.summary.categories} categorias · ${file.summary.cards} cartões · ${file.summary.goals} metas`,
+      kind: 'success',
+    });
+  };
+
+  const handleShareFile = async () => {
+    const file = buildShareFile(state);
+    const shareFile = new File([file.content], file.filename, { type: 'application/json' });
+    const nav = navigator as Navigator & { canShare?: (data: ShareData) => boolean; share?: (data: ShareData) => Promise<void> };
+    try {
+      if (typeof nav.canShare === 'function' && typeof nav.share === 'function' && nav.canShare({ files: [shareFile] })) {
+        await nav.share({
+          files: [shareFile],
+          title: `Orçamento Familiar — ${state.householdName}`,
+          text: 'Segue nosso orçamento familiar. Abra o app e importe o arquivo em Configurações → Compartilhar com a família.',
+        });
+        toast({ title: 'Arquivo enviado para compartilhar', kind: 'success' });
+        return;
+      }
+    } catch {
+      // Usuário cancelou o compartilhamento — não é erro, não faz nada.
+      return;
+    }
+    // Sem Web Share (navegador/desktop): baixa o arquivo para enviar manualmente.
+    downloadFile(file.filename, file.content, 'application/json');
+    toast({
+      title: 'Arquivo baixado — envie por WhatsApp ou e-mail',
+      description: 'Este aparelho não abre o menu de compartilhar com arquivo; o download foi feito para você enviar manualmente.',
+      kind: 'info',
+    });
+  };
+
+  const handleImportShareFile = async (file: File) => {
+    try {
+      const raw = await file.text();
+      setSharePreview(parseShareFile(raw));
+    } catch (err) {
+      toast({
+        title: 'Arquivo inválido',
+        description: err instanceof Error ? err.message : 'Selecione um arquivo .orcamento.json gerado pelo app.',
+        kind: 'error',
+      });
+    } finally {
+      if (shareFileInputRef.current) shareFileInputRef.current.value = '';
+    }
+  };
+
+  const handleShareReplace = () => {
+    if (!sharePreview) return;
+    dispatch({ type: 'REPLACE_STATE', state: sharePreview.state });
+    toast({
+      title: 'Orçamento substituído pelo arquivo',
+      description: `${sharePreview.summary.transactions} lançamentos importados de ${sharePreview.householdName}`,
+      kind: 'success',
+    });
+    setSharePreview(null);
+  };
+
+  const handleShareMerge = () => {
+    if (!sharePreview) return;
+    const merged = mergeStates(state, sharePreview.state);
+    const addedTx = merged.transactions.length - state.transactions.length;
+    const addedCards = merged.cards.length - state.cards.length;
+    const addedGoals = merged.goals.length - state.goals.length;
+    dispatch({ type: 'MERGE_STATE', state: sharePreview.state });
+    toast({
+      title: 'Arquivo mesclado com seus dados',
+      description: `${addedTx} lançamentos, ${addedCards} cartões e ${addedGoals} metas novos — nada foi duplicado nem apagado.`,
+      kind: 'success',
+    });
+    setSharePreview(null);
   };
 
   const handleResetAll = () => {
@@ -435,6 +518,50 @@ export function Config() {
         </form>
       </Card>
 
+      {/* (b2) Compartilhar com a família */}
+      <Card className="space-y-4 p-4 sm:p-5">
+        <SectionTitle
+          icon={Share2}
+          title="Compartilhar com a família"
+          description="Gere um arquivo com todo o orçamento e envie para outros membros da família verem no app deles."
+        />
+        <p className="text-sm leading-relaxed text-slate-600 dark:text-zinc-300">
+          O app gera <strong>um único arquivo</strong> com todos os dados e orçamentos — lançamentos, categorias e
+          tetos mensais, cartões, metas e valores planejados da grade de 12 meses. Envie por WhatsApp ou e-mail; a
+          outra pessoa abre o app e importa o arquivo aqui mesmo. Não é sincronização em tempo real: quando o
+          orçamento mudar, gere e envie um arquivo novo.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={handleGenerateShare} className={btnPrimary}>
+            <Download className="h-4 w-4" /> Gerar arquivo do orçamento
+          </button>
+          <button type="button" onClick={() => void handleShareFile()} className={btnOutline}>
+            <Share2 className="h-4 w-4" /> Compartilhar…
+          </button>
+          <button type="button" onClick={() => shareFileInputRef.current?.click()} className={btnOutline}>
+            <Upload className="h-4 w-4" /> Importar arquivo do orçamento
+          </button>
+          <input
+            ref={shareFileInputRef}
+            type="file"
+            accept=".orcamento.json,.json,application/json"
+            className="hidden"
+            aria-label="Escolher arquivo do orçamento (.orcamento.json)"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void handleImportShareFile(file);
+            }}
+          />
+        </div>
+        <p className="text-xs text-slate-500 dark:text-zinc-400">
+          O arquivo sai como <code className="rounded bg-slate-100 px-1 py-0.5 dark:bg-zinc-800">orcamento-familiar-AAAA-MM-DD.orcamento.json</code>{' '}
+          e contém agora {state.transactions.length} {state.transactions.length === 1 ? 'lançamento' : 'lançamentos'},{' '}
+          {state.categories.length} categorias, {state.cards.length} {state.cards.length === 1 ? 'cartão' : 'cartões'},{' '}
+          {state.goals.length} {state.goals.length === 1 ? 'meta' : 'metas'} e {state.planned.length} valores
+          planejados. Ao importar, você escolhe entre substituir tudo ou mesclar com os seus dados, sem duplicar.
+        </p>
+      </Card>
+
       {/* (c) Dados */}
       <Card className="space-y-4 p-4 sm:p-5">
         <SectionTitle
@@ -494,6 +621,53 @@ export function Config() {
           </p>
         )}
       </Card>
+
+      {/* Prévia do arquivo do orçamento importado */}
+      <Modal open={sharePreview !== null} onClose={() => setSharePreview(null)} title="Importar arquivo do orçamento?">
+        {sharePreview && (
+          <div className="space-y-4">
+            <p className="text-sm leading-relaxed text-slate-600 dark:text-zinc-300">
+              Arquivo de <strong>{sharePreview.householdName}</strong>, exportado em{' '}
+              <strong>
+                {Number.isNaN(new Date(sharePreview.exportedAt).getTime())
+                  ? sharePreview.exportedAt
+                  : new Date(sharePreview.exportedAt).toLocaleString('pt-BR')}
+              </strong>
+              {sharePreview.legacy ? ' (backup JSON antigo — também aceito).' : '.'}
+            </p>
+            <ul className="divide-y divide-slate-100 rounded-xl border border-slate-100 text-sm dark:divide-zinc-800 dark:border-zinc-800">
+              {[
+                ['Lançamentos', sharePreview.summary.transactions],
+                ['Categorias', sharePreview.summary.categories],
+                ['Cartões', sharePreview.summary.cards],
+                ['Metas / caixinhas', sharePreview.summary.goals],
+                ['Valores planejados', sharePreview.summary.plannedCells],
+              ].map(([label, value]) => (
+                <li key={label as string} className="flex items-center justify-between px-3 py-2.5">
+                  <span className="text-slate-600 dark:text-zinc-300">{label}</span>
+                  <span className="font-semibold tabular-nums text-slate-800 dark:text-zinc-100">{value}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
+              <strong>Substituir tudo</strong> apaga os seus dados atuais e coloca os do arquivo no lugar — faça um
+              backup antes, se quiser guardar uma cópia. <strong>Mesclar</strong> mantém os seus dados e só adiciona o
+              que ainda não existe, sem duplicar lançamentos, cartões ou metas.
+            </p>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button type="button" onClick={() => setSharePreview(null)} className={btnOutline}>
+                Cancelar
+              </button>
+              <button type="button" onClick={handleShareMerge} className={btnOutline}>
+                Mesclar com meus dados
+              </button>
+              <button type="button" onClick={handleShareReplace} className={btnDanger}>
+                Substituir tudo
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* Confirmação de apagar tudo */}
       <Modal open={confirmReset} onClose={() => setConfirmReset(false)} title="Apagar todos os dados?">

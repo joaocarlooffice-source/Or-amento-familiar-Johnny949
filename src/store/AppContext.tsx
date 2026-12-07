@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
 import type { AppState, Card, Category, Goal, PlannedCell, Transaction } from '../types';
 import { loadState, saveState } from '../lib/storage';
+import { mergeStates } from '../lib/share';
 import { addMonthsISO, uid } from '../lib/format';
 
 export type NewTransactionInput = Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'> & {
@@ -26,6 +27,7 @@ type Action =
   | { type: 'SET_OPENING_BALANCE'; value: number }
   | { type: 'SET_HOUSEHOLD'; name: string; eu: string; conjuge: string }
   | { type: 'REPLACE_STATE'; state: AppState }
+  | { type: 'MERGE_STATE'; state: AppState }
   | { type: 'RESET_ALL' };
 
 function reducer(state: AppState, action: Action): AppState {
@@ -92,6 +94,8 @@ function reducer(state: AppState, action: Action): AppState {
       return { ...state, householdName: action.name, memberNames: { eu: action.eu, conjuge: action.conjuge } };
     case 'REPLACE_STATE':
       return action.state;
+    case 'MERGE_STATE':
+      return mergeStates(state, action.state);
     case 'RESET_ALL':
       return { ...state, transactions: [], cards: [], goals: [], planned: [], openingBalance: 0 };
     default:
