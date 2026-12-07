@@ -533,6 +533,18 @@
       "year": 2026,
       "month": 3,
       "amount": 200
+    },
+    {
+      "categoryId": "mxcku32f-obolwub",
+      "year": 2026,
+      "month": 1,
+      "amount": 108
+    },
+    {
+      "categoryId": "mxcku32f-obolwub",
+      "year": 2026,
+      "month": 2,
+      "amount": 108
     }
   ],
   "householdName": "Nossa Família",
