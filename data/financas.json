@@ -663,6 +663,18 @@
       "year": 2026,
       "month": 3,
       "amount": 995
+    },
+    {
+      "categoryId": "cat-cartao-credito",
+      "year": 2026,
+      "month": 1,
+      "amount": 600
+    },
+    {
+      "categoryId": "cat-cartao-credito",
+      "year": 2026,
+      "month": 2,
+      "amount": 600
     }
   ],
   "householdName": "Nossa Família",
