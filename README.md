@@ -6,7 +6,7 @@ Aplicativo web/PWA de **gestão financeira mensal para casal (orçamento familia
 
 ## ✨ Funcionalidades (v1)
 
-- **Dashboard mensal** — Receitas, Despesas, Saldo do Mês, Saldo Acumulado, Reserva; gráfico de gastos por categoria (clique na fatia filtra os lançamentos); gráfico Receita vs. Despesa + linha de Saldo Acumulado nos 12 meses; % de comprometimento da renda.
+- **Dashboard mensal** — Saldo atual em destaque no topo + saldo previsto no fim do mês (a partir dos valores planejados), resumo mensal limpo (receitas / despesas / saldo do mês), cartões com fatura do mês e uso do limite, reserva com progresso das metas, gastos por categoria em lista com ícone, barra de progresso e valor (o donut continua clicável e filtra os lançamentos); gráfico Receita vs. Despesa + linha de Saldo Acumulado nos 12 meses; % de comprometimento da renda.
 - **Grade de Projeção (12 meses)** — tabela estilo planilha com Receitas, Despesas Fixas, Cartões, Eventuais, Total de Despesas, Saldo do Mês e Saldo Acumulado (carrega o mês anterior, inclusive negativo). **Edição inline**: clique numa célula para ajustar o valor planejado; totais e gráficos atualizam na hora.
 - **Lançamentos** — criar/editar/excluir, filtros por pessoa (Eu / Cônjuge / Casal), categoria e status (Pago / Pendente / Atrasado) com alerta visual de vencimento; recorrência mensal e **parcelamento em N vezes** (gera as parcelas automaticamente nos meses seguintes).
 - **Cartões de crédito** — CRUD (titular, limite, fechamento, vencimento), fatura do mês por cartão, uso do limite (%) e compra parcelada.
@@ -17,7 +17,8 @@ Aplicativo web/PWA de **gestão financeira mensal para casal (orçamento familia
 - **Dark mode + light mode** — dark profundo (`#09090B`, cards `#18181B`); claro `#F8FAFC`; destaque esmeralda.
 - **Backup** — exportar CSV, exportar/importar backup JSON.
 - **Compartilhar por arquivo** — gera um único arquivo `.orcamento.json` com todos os dados e orçamentos para enviar por WhatsApp/e-mail; quem recebe importa com prévia e escolhe substituir tudo ou mesclar sem duplicar.
-- **PWA** — instalável na tela inicial (manifest + service worker gerado no build pelo vite-plugin-pwa), funciona offline.
+- **Temas de cor** — 7 cores de destaque (Esmeralda, Índigo, Violeta, Rosa, Âmbar, Céu, Coral) + modo Claro / Escuro / Sistema, em Configurações → Tema e cores ou no botão de paleta no topo. A escolha fica salva no aparelho. Receitas continuam verdes e despesas rosas (cores semânticas não mudam).
+- **PWA** — instalável na tela inicial (manifest com caminhos relativos + service worker gerado no build pelo vite-plugin-pwa), funciona offline. No GitHub Pages o app vive num subcaminho (`/Or-amento-familiar-Johnny949/`); por isso o manifest usa `start_url`/`scope` e ícones relativos (`./`).
 
 ## 🧱 Stack
 
