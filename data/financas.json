@@ -44,13 +44,6 @@
       "id": "mxcku32f-m2d7nac"
     },
     {
-      "name": "Telefone",
-      "kind": "fixa",
-      "color": "#8b5cf6",
-      "icon": "Phone",
-      "id": "mxcku32f-svsow28"
-    },
-    {
       "name": "Internet",
       "kind": "fixa",
       "color": "#06b6d4",
