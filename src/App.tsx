@@ -1,8 +1,11 @@
 import { AppProvider, useApp } from './store/AppContext';
+import { useGithubSync } from './lib/github-sync-contract';
 import { AppShell } from './components/layout/AppShell';
 import { Modal } from './components/ui/Modal';
 import { Toasts } from './components/ui/Toasts';
 import { TransactionForm } from './components/transactions/TransactionForm';
+import { GitHubSetupForm } from './components/GitHubSetupForm';
+import { GitHubConflictModal } from './components/GitHubConflictModal';
 import { Dashboard } from './pages/Dashboard';
 import { Grade } from './pages/Grade';
 import { Lancamentos } from './pages/Lancamentos';
@@ -53,11 +56,46 @@ function TransactionModals() {
   );
 }
 
+function GithubModals() {
+  const { showGithubSetup, setShowGithubSetup, dismissGithubSetup } = useGithubSync();
+
+  const dismiss = () => {
+    setShowGithubSetup(false);
+    dismissGithubSetup?.();
+  };
+
+  return (
+    <>
+      {/* Primeiro acesso: conectar ao GitHub para sincronizar */}
+      <Modal
+        open={showGithubSetup}
+        onClose={dismiss}
+        title="Conectar ao GitHub para sincronizar"
+      >
+        <div className="space-y-4">
+          <p className="text-sm leading-relaxed text-slate-600 dark:text-zinc-300">
+            O app funciona offline sem isso. Conectar faz os aparelhos do casal verem o mesmo orçamento: os dados ficam
+            num arquivo do seu repositório privado no GitHub e sincronizam sozinhos.
+          </p>
+          <GitHubSetupForm
+            mode="modal"
+            onConnected={dismiss}
+            onDismiss={dismiss}
+          />
+        </div>
+      </Modal>
+      {/* Conflito entre a versão local e a da nuvem */}
+      <GitHubConflictModal />
+    </>
+  );
+}
+
 function Shell() {
   return (
     <AppShell>
       <CurrentPage />
       <TransactionModals />
+      <GithubModals />
       <Toasts />
     </AppShell>
   );

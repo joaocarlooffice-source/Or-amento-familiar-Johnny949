@@ -1,7 +1,26 @@
-import { createContext, useContext, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import type { AppState, Card, Category, Goal, PlannedCell, Transaction } from '../types';
 import { loadState, saveState } from '../lib/storage';
 import { mergeStates } from '../lib/share';
+import {
+  clearGithubConfig as clearStoredGithubConfig,
+  clearPending,
+  fetchRemote,
+  getRepoVisibility,
+  GitHubConflictError,
+  GitHubSyncError,
+  loadGithubConfig,
+  loadPending,
+  loadSha,
+  mergeStatesByTimestamp,
+  pushRemote,
+  saveGithubConfig as saveStoredGithubConfig,
+  savePending,
+  saveSha,
+  GITHUB_SETUP_DISMISSED_KEY,
+  type GitHubConfig,
+  type SyncStatus,
+} from '../lib/github-sync';
 import { addMonthsISO, uid } from '../lib/format';
 
 export type NewTransactionInput = Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'> & {
@@ -105,6 +124,20 @@ function reducer(state: AppState, action: Action): AppState {
 
 export interface ToastMsg { id: string; title: string; description?: string; kind?: 'success' | 'error' | 'info' }
 
+/** Versão pública da config do GitHub — o token nunca sai do localStorage. */
+export interface GithubConfigPublic {
+  owner: string;
+  repo: string;
+  branch: string;
+  hasToken: boolean;
+}
+
+export interface SyncConflict {
+  local: AppState;
+  remote: AppState;
+  remoteSha: string;
+}
+
 interface AppContextValue {
   state: AppState;
   dispatch: React.Dispatch<Action>;
@@ -123,9 +156,30 @@ interface AppContextValue {
   setQuickOpen: (v: boolean) => void;
   editingTx: Transaction | null;
   setEditingTx: (t: Transaction | null) => void;
+  // sincronização via GitHub (data/financas.json)
+  syncStatus: SyncStatus;
+  syncError: string | null;
+  githubConfig: GithubConfigPublic | null;
+  githubRepoPrivate: boolean | null;
+  syncNow: () => Promise<void>;
+  saveGithubConfig: (cfg: GitHubConfig) => Promise<{ ok: boolean; error?: string; isPrivate?: boolean }>;
+  clearGithubConfig: () => void;
+  conflict: SyncConflict | null;
+  resolveConflict: (mode: 'merge' | 'remote' | 'force') => Promise<void>;
+  dismissGithubSetup: () => void;
+  showGithubSetup: boolean;
+  setShowGithubSetup: (v: boolean) => void;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
+
+function toPublicConfig(cfg: GitHubConfig): GithubConfigPublic {
+  return { owner: cfg.owner, repo: cfg.repo, branch: cfg.branch || 'main', hasToken: cfg.token.length > 0 };
+}
+
+function isOffline(err: unknown): boolean {
+  return err instanceof GitHubSyncError && err.code === 'offline';
+}
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, undefined, loadState);
@@ -138,17 +192,380 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [quickOpen, setQuickOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
 
+  // ── Sincronização via GitHub ──────────────────────────────────────────
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>(() => (loadGithubConfig() ? 'salvando' : 'nao-conectado'));
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [githubConfig, setGithubConfigState] = useState<GithubConfigPublic | null>(() => {
+    const cfg = loadGithubConfig();
+    return cfg ? toPublicConfig(cfg) : null;
+  });
+  const [githubRepoPrivate, setGithubRepoPrivate] = useState<boolean | null>(null);
+  const [conflict, setConflict] = useState<SyncConflict | null>(null);
+  const [showGithubSetup, setShowGithubSetup] = useState<boolean>(() => {
+    try {
+      if (loadGithubConfig()) return false;
+      return localStorage.getItem(GITHUB_SETUP_DISMISSED_KEY) !== '1';
+    } catch {
+      return false;
+    }
+  });
+
+  // Refs para ler o valor atual dentro de callbacks assíncronos sem
+  // recriá-los (e sem fechar sobre um estado desatualizado).
+  const stateRef = useRef(state);
+  const configRef = useRef<GitHubConfig | null>(loadGithubConfig());
+  const conflictRef = useRef<SyncConflict | null>(null);
+  const busyRef = useRef(false); // um push por vez
+  const firstRenderRef = useRef(true);
+  const saveTimerRef = useRef<number | null>(null);
+  // Quando o estado vem do próprio sync remoto, o auto-save deve pular
+  // essa mudança para não entrar em loop (subir o que acabou de descer).
+  const suppressNextSaveRef = useRef(false);
+
+  useEffect(() => { stateRef.current = state; }, [state]);
+  useEffect(() => { conflictRef.current = conflict; }, [conflict]);
+
   useEffect(() => { saveState(state); }, [state]);
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
     try { localStorage.setItem('orcamento-familiar:theme', dark ? 'dark' : 'light'); } catch { /* noop */ }
   }, [dark]);
 
-  const toast = (t: Omit<ToastMsg, 'id'>) => {
+  const toast = useCallback((t: Omit<ToastMsg, 'id'>) => {
     const id = uid();
     setToasts((prev) => [...prev, { ...t, id }]);
     setTimeout(() => setToasts((prev) => prev.filter((x) => x.id !== id)), 4000);
-  };
+  }, []);
+
+  // Busca o remoto e abre o conflito (409 no push). Não sobrescreve nada.
+  const handleConflict = useCallback(async (localState: AppState) => {
+    const cfg = configRef.current;
+    if (!cfg) return;
+    try {
+      const { state: remote, sha } = await fetchRemote(cfg);
+      saveSha(sha);
+      setConflict({ local: localState, remote, remoteSha: sha });
+      setSyncStatus('conflito');
+      setSyncError('O arquivo no GitHub mudou desde a última sincronização. Escolha como resolver.');
+    } catch (err) {
+      if (isOffline(err)) {
+        setSyncStatus('offline');
+        setSyncError('Sem conexão com a internet. As alterações serão enviadas quando a conexão voltar.');
+      } else {
+        setSyncStatus('erro');
+        setSyncError(err instanceof Error ? err.message : 'Falha ao verificar o arquivo remoto.');
+      }
+    }
+  }, []);
+
+  // Tenta enviar o estado local para o GitHub com o último sha conhecido.
+  const attemptPush = useCallback(async (snapshot: AppState) => {
+    const cfg = configRef.current;
+    if (!cfg || busyRef.current) return;
+    if (conflictRef.current) return; // conflito aberto: o usuário resolve
+    busyRef.current = true;
+    try {
+      const sha = loadSha();
+      const { sha: newSha } = await pushRemote(cfg, snapshot, sha);
+      saveSha(newSha);
+      if (stateRef.current === snapshot) {
+        clearPending();
+        setSyncStatus('sincronizado');
+        setSyncError(null);
+      } else {
+        // O estado mudou enquanto o push estava no ar — sobe a versão atual.
+        savePending({ hasPendingChanges: true, lastLocalUpdate: new Date().toISOString() });
+        window.setTimeout(() => { void attemptPush(stateRef.current); }, 500);
+      }
+    } catch (err) {
+      if (err instanceof GitHubConflictError) {
+        await handleConflict(snapshot);
+      } else if (isOffline(err)) {
+        setSyncStatus('offline');
+        setSyncError('Sem conexão com a internet. As alterações serão enviadas quando a conexão voltar.');
+      } else {
+        setSyncStatus('erro');
+        setSyncError(err instanceof Error ? err.message : 'Falha ao sincronizar com o GitHub.');
+      }
+    } finally {
+      busyRef.current = false;
+    }
+  }, [handleConflict]);
+
+  const schedulePush = useCallback((snapshot: AppState) => {
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(() => {
+      if (busyRef.current) {
+        schedulePush(stateRef.current);
+        return;
+      }
+      void attemptPush(snapshot);
+    }, 2000);
+  }, [attemptPush]);
+
+  const syncNow = useCallback(async () => {
+    const cfg = configRef.current;
+    if (!cfg) {
+      setSyncError('Não conectado ao GitHub. Configure a conexão em Configurações.');
+      toast({
+        title: 'Não conectado',
+        description: 'Configure a conexão com o GitHub em Configurações.',
+        kind: 'error',
+      });
+      return;
+    }
+    try {
+      const { state: remote, sha } = await fetchRemote(cfg);
+      saveSha(sha);
+      const local = stateRef.current;
+      if (loadPending().hasPendingChanges) {
+        // Há mudanças locais não enviadas: sobe o local, não sobrescreve.
+        await attemptPush(local);
+        return;
+      }
+      if (JSON.stringify(remote) !== JSON.stringify(local)) {
+        const merged = mergeStatesByTimestamp(local, remote);
+        if (JSON.stringify(merged) !== JSON.stringify(local)) {
+          suppressNextSaveRef.current = true;
+          dispatch({ type: 'REPLACE_STATE', state: merged });
+        }
+      }
+      setSyncStatus('sincronizado');
+      setSyncError(null);
+    } catch (err) {
+      if (isOffline(err)) {
+        setSyncStatus('offline');
+        setSyncError('Sem conexão com a internet.');
+      } else {
+        setSyncStatus('erro');
+        setSyncError(err instanceof Error ? err.message : 'Falha ao sincronizar.');
+      }
+    }
+  }, [attemptPush, toast]);
+
+  const resolveConflict = useCallback(async (mode: 'merge' | 'remote' | 'force') => {
+    const cfg = configRef.current;
+    const c = conflictRef.current;
+    if (!cfg || !c) return;
+    try {
+      if (mode === 'merge') {
+        const merged = mergeStatesByTimestamp(c.local, c.remote);
+        const { sha: newSha } = await pushRemote(cfg, merged, c.remoteSha);
+        saveSha(newSha);
+        suppressNextSaveRef.current = true;
+        dispatch({ type: 'REPLACE_STATE', state: merged });
+      } else if (mode === 'remote') {
+        suppressNextSaveRef.current = true;
+        dispatch({ type: 'REPLACE_STATE', state: c.remote });
+        saveSha(c.remoteSha);
+      } else {
+        // 'force': sobrescreve a nuvem com o estado local.
+        const { sha: newSha } = await pushRemote(cfg, c.local, c.remoteSha);
+        saveSha(newSha);
+      }
+      clearPending();
+      setConflict(null);
+      setSyncStatus('sincronizado');
+      setSyncError(null);
+    } catch (err) {
+      if (err instanceof GitHubConflictError) {
+        // O remoto mudou de novo enquanto resolvíamos — busca o atual.
+        await handleConflict(stateRef.current);
+      } else if (isOffline(err)) {
+        setSyncStatus('offline');
+        setSyncError('Sem conexão com a internet.');
+      } else {
+        setSyncStatus('erro');
+        setSyncError(err instanceof Error ? err.message : 'Falha ao resolver o conflito.');
+      }
+    }
+  }, [handleConflict]);
+
+  const saveGithubConfig = useCallback(async (
+    cfg: GitHubConfig,
+  ): Promise<{ ok: boolean; error?: string; isPrivate?: boolean }> => {
+    const clean: GitHubConfig = {
+      owner: cfg.owner.trim(),
+      repo: cfg.repo.trim(),
+      branch: cfg.branch?.trim() || 'main',
+      token: cfg.token.trim(),
+    };
+    // O token vai só para o localStorage — nunca para toast, log ou estado.
+    saveStoredGithubConfig(clean);
+    configRef.current = clean;
+    setGithubConfigState(toPublicConfig(clean));
+    setShowGithubSetup(false);
+    setSyncError(null);
+
+    // Visibilidade do repo (só para avisar se for público; não quebra se falhar).
+    const visibility = await getRepoVisibility(clean);
+    const isPrivate = visibility === 'private' ? true : visibility === 'public' ? false : undefined;
+    setGithubRepoPrivate(isPrivate ?? null);
+
+    try {
+      const { state: remote, sha } = await fetchRemote(clean);
+      saveSha(sha);
+      const local = stateRef.current;
+      if (JSON.stringify(remote) !== JSON.stringify(local)) {
+        const merged = mergeStatesByTimestamp(local, remote);
+        if (JSON.stringify(merged) !== JSON.stringify(local)) {
+          suppressNextSaveRef.current = true;
+          dispatch({ type: 'REPLACE_STATE', state: merged });
+        }
+      }
+      if (loadPending().hasPendingChanges) {
+        setSyncStatus('salvando');
+        window.setTimeout(() => { void attemptPush(stateRef.current); }, 500);
+      } else {
+        setSyncStatus('sincronizado');
+      }
+      return { ok: true, isPrivate };
+    } catch (err) {
+      if (err instanceof GitHubSyncError && err.code === 'not-found') {
+        // Repo existe mas o arquivo ainda não — tenta criar com o estado atual.
+        // Se o repo não existir, o PUT também dá 404 e o erro abaixo cobre.
+        try {
+          const { sha: newSha } = await pushRemote(clean, stateRef.current, null);
+          saveSha(newSha);
+          clearPending();
+          setSyncStatus('sincronizado');
+          return { ok: true, isPrivate };
+        } catch (pushErr) {
+          if (pushErr instanceof GitHubSyncError && pushErr.code === 'not-found') {
+            const msg = 'Repositório não encontrado. Verifique o dono e o nome do repositório.';
+            setSyncStatus('erro');
+            setSyncError(msg);
+            return { ok: false, error: msg };
+          }
+          if (isOffline(pushErr)) {
+            setSyncStatus('offline');
+            const msg = 'Sem conexão com a internet.';
+            setSyncError(msg);
+            return { ok: false, error: msg };
+          }
+          const msg = pushErr instanceof Error ? pushErr.message : 'Falha ao criar o arquivo no GitHub.';
+          setSyncStatus('erro');
+          setSyncError(msg);
+          return { ok: false, error: msg };
+        }
+      }
+      if (isOffline(err)) {
+        setSyncStatus('offline');
+        const msg = 'Sem conexão com a internet. A configuração foi salva e a sincronização será tentada quando a conexão voltar.';
+        setSyncError(msg);
+        return { ok: false, error: msg };
+      }
+      const msg = err instanceof Error ? err.message : 'Falha ao conectar com o GitHub.';
+      setSyncStatus('erro');
+      setSyncError(msg);
+      return { ok: false, error: msg };
+    }
+  }, [attemptPush]);
+
+  const clearGithubConfig = useCallback(() => {
+    clearStoredGithubConfig();
+    configRef.current = null;
+    setGithubConfigState(null);
+    setGithubRepoPrivate(null);
+    setConflict(null);
+    setSyncStatus('nao-conectado');
+    setSyncError(null);
+  }, []);
+
+  const dismissGithubSetup = useCallback(() => {
+    try {
+      localStorage.setItem(GITHUB_SETUP_DISMISSED_KEY, '1');
+    } catch {
+      // noop
+    }
+    setShowGithubSetup(false);
+  }, []);
+
+  // ── Sync inicial (montagem): busca o remoto em segundo plano ──────────
+  useEffect(() => {
+    const cfg = configRef.current;
+    if (!cfg) {
+      setSyncStatus('nao-conectado');
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { state: remote, sha } = await fetchRemote(cfg);
+        if (cancelled) return;
+        saveSha(sha);
+        const local = stateRef.current;
+        if (JSON.stringify(remote) !== JSON.stringify(local)) {
+          const merged = mergeStatesByTimestamp(local, remote);
+          if (JSON.stringify(merged) !== JSON.stringify(local)) {
+            suppressNextSaveRef.current = true;
+            dispatch({ type: 'REPLACE_STATE', state: merged });
+          }
+        }
+        if (loadPending().hasPendingChanges) {
+          // Há mudanças locais pendentes: sobe depois, sem sobrescrever.
+          setSyncStatus('salvando');
+          window.setTimeout(() => { void attemptPush(stateRef.current); }, 1000);
+        } else {
+          setSyncStatus('sincronizado');
+          setSyncError(null);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        if (isOffline(err)) {
+          setSyncStatus('offline');
+          setSyncError('Sem conexão com a internet. As alterações serão enviadas quando a conexão voltar.');
+        } else {
+          setSyncStatus('erro');
+          setSyncError(err instanceof Error ? err.message : 'Falha ao sincronizar com o GitHub.');
+        }
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ── Auto-save com debounce de 2s após qualquer mudança de state ───────
+  useEffect(() => {
+    if (firstRenderRef.current) {
+      firstRenderRef.current = false;
+      return;
+    }
+    if (!configRef.current) return;
+    if (suppressNextSaveRef.current) {
+      // Mudança vinda do próprio sync remoto — não sobe de volta.
+      suppressNextSaveRef.current = false;
+      return;
+    }
+    if (conflictRef.current) return; // conflito aberto: aguarda resolução
+    savePending({ hasPendingChanges: true, lastLocalUpdate: new Date().toISOString() });
+    setSyncStatus('salvando');
+    schedulePush(state);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+
+  // ── Listeners online/offline ───────────────────────────────────────────
+  useEffect(() => {
+    const onOffline = () => {
+      if (configRef.current) setSyncStatus('offline');
+    };
+    const onOnline = () => {
+      if (!configRef.current) return;
+      if (loadPending().hasPendingChanges) {
+        // Volta com pendências: sobe o local, nunca sobrescreve com o remoto.
+        setSyncStatus('salvando');
+        void attemptPush(stateRef.current);
+      } else {
+        void syncNow();
+      }
+    };
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [attemptPush, syncNow]);
 
   const value = useMemo<AppContextValue>(() => ({
     state, dispatch, page, setPage,
@@ -156,7 +573,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     dark, toggleDark: () => setDark((d) => !d),
     toast, toasts, dismissToast: (id) => setToasts((prev) => prev.filter((x) => x.id !== id)),
     quickOpen, setQuickOpen, editingTx, setEditingTx,
-  }), [state, page, privacy, dark, toasts, quickOpen, editingTx]);
+    syncStatus, syncError, githubConfig, githubRepoPrivate,
+    syncNow, saveGithubConfig, clearGithubConfig,
+    conflict, resolveConflict,
+    dismissGithubSetup, showGithubSetup, setShowGithubSetup,
+  }), [state, page, privacy, dark, toast, toasts, quickOpen, editingTx,
+    syncStatus, syncError, githubConfig, githubRepoPrivate,
+    syncNow, saveGithubConfig, clearGithubConfig, conflict, resolveConflict,
+    dismissGithubSetup, showGithubSetup]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

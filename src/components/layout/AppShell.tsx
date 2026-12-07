@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   Moon,
   Plus,
+  RefreshCw,
   Settings,
   Sun,
   Table,
@@ -16,6 +17,8 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useApp } from '../../store/AppContext';
+import { useGithubSync } from '../../lib/github-sync-contract';
+import { SyncStatusPill } from '../SyncStatusPill';
 import type { PageKey } from '../../types';
 
 interface NavItem {
@@ -39,6 +42,7 @@ const MOBILE_NAV = NAV_ITEMS.slice(0, 5);
 export function AppShell({ children }: { children: ReactNode }) {
   const { state, page, setPage, privacy, togglePrivacy, dark, toggleDark, setQuickOpen } =
     useApp();
+  const { syncStatus, syncNow } = useGithubSync();
   const [collapsed, setCollapsed] = useState(false);
 
   const active = (key: string) =>
@@ -133,6 +137,24 @@ export function AppShell({ children }: { children: ReactNode }) {
               </div>
 
               <div className="flex shrink-0 items-center gap-1.5">
+                {/* Status da sincronização GitHub — toca para abrir Configurações */}
+                <span className="mr-0.5 flex items-center gap-1">
+                  <SyncStatusPill status={syncStatus} onClick={() => setPage('config')} />
+                  <button
+                    type="button"
+                    onClick={() => void syncNow()}
+                    disabled={syncStatus === 'nao-conectado' || syncStatus === 'salvando'}
+                    aria-label="Sincronizar agora"
+                    title={
+                      syncStatus === 'nao-conectado'
+                        ? 'Conecte o GitHub em Configurações para sincronizar'
+                        : 'Sincronizar agora'
+                    }
+                    className="hidden rounded-full p-2 text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-40 sm:block dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                  >
+                    <RefreshCw className={`h-4 w-4 ${syncStatus === 'salvando' ? 'animate-spin' : ''}`} />
+                  </button>
+                </span>
                 <button
                   type="button"
                   onClick={togglePrivacy}

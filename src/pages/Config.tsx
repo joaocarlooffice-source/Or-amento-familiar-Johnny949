@@ -1,11 +1,17 @@
 import { useRef, useState, type FormEvent } from 'react';
+import QRCode from 'qrcode';
 import {
-  Cloud,
-  CloudOff,
+  AlertTriangle,
+  CheckCircle2,
+  Copy,
   Database,
   Download,
+  GitBranch,
+  Lock,
   Pencil,
   Plus,
+  QrCode,
+  RefreshCw,
   Share2,
   Tags,
   Trash2,
@@ -13,16 +19,23 @@ import {
   Users,
 } from 'lucide-react';
 import { useApp, transactionsToCSV } from '../store/AppContext';
+import { useGithubSync } from '../lib/github-sync-contract';
+import {
+  buildConfigLink,
+  copyTextToClipboard,
+  parseConfigLink,
+} from '../lib/github-config-share';
 import { formatBRL } from '../lib/format';
 import { categoryIcon, ICON_OPTIONS } from '../lib/icons';
 import { CATEGORY_COLORS } from '../data/seed-categories';
 import { exportJSON, importJSON } from '../lib/storage';
 import { buildShareFile, mergeStates, parseShareFile, type ParsedShare } from '../lib/share';
-import { isSupabaseConfigured } from '../lib/supabase';
 import type { Category, CategoryKind } from '../types';
 import { Money } from '../components/ui/Money';
 import { Card } from '../components/ui/Card';
 import { Modal } from '../components/ui/Modal';
+import { GitHubSetupForm, useGithubSetupForm } from '../components/GitHubSetupForm';
+import { SyncStatusPill } from '../components/SyncStatusPill';
 
 const inputCls =
   'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm outline-none transition focus:border-emerald-500 focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100';
@@ -94,7 +107,93 @@ export function Config() {
   const [newCatIcon, setNewCatIcon] = useState(ICON_OPTIONS[0] ?? 'Tag');
   const [confirmReset, setConfirmReset] = useState(false);
 
-  const supabaseConfigured = isSupabaseConfigured();
+  // ── Conexão com GitHub ──
+  const { syncStatus, syncError, githubConfig, githubRepoPrivate, syncNow } = useGithubSync();
+  const githubForm = useGithubSetupForm({
+    owner: githubConfig?.owner ?? '',
+    repo: githubConfig?.repo ?? '',
+    branch: githubConfig?.branch ?? 'main',
+  });
+  const [includeToken, setIncludeToken] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const [qrLink, setQrLink] = useState('');
+  const [qrBusy, setQrBusy] = useState(false);
+  const [pasteText, setPasteText] = useState('');
+
+  const buildShareLink = () => {
+    if (!githubForm.owner.trim() || !githubForm.repo.trim()) return null;
+    return buildConfigLink(
+      {
+        owner: githubForm.owner,
+        repo: githubForm.repo,
+        branch: githubForm.branch,
+        token: githubForm.token,
+      },
+      includeToken,
+    );
+  };
+
+  const handleCopyConfig = async () => {
+    const link = buildShareLink();
+    if (!link) {
+      toast({ title: 'Preencha o usuário e o repositório acima', kind: 'error' });
+      return;
+    }
+    const ok = await copyTextToClipboard(link);
+    if (!ok) {
+      toast({ title: 'Não foi possível copiar', description: 'Copie o link manualmente pelo QR abaixo.', kind: 'error' });
+      return;
+    }
+    toast({
+      title: includeToken && githubForm.token.trim() ? 'Link copiado — ele contém o token' : 'Link da configuração copiado (sem o token)',
+      description:
+        includeToken && githubForm.token.trim()
+          ? 'Envie só por canal privado (WhatsApp direto) e revogue o token se vazar.'
+          : 'No outro aparelho, o token (PAT) terá que ser digitado no campo próprio.',
+      kind: 'success',
+    });
+  };
+
+  const handleShowQR = async () => {
+    const link = buildShareLink();
+    if (!link) {
+      toast({ title: 'Preencha o usuário e o repositório acima', kind: 'error' });
+      return;
+    }
+    setQrBusy(true);
+    try {
+      const dataUrl = await QRCode.toDataURL(link, { width: 220, margin: 1 });
+      setQrDataUrl(dataUrl);
+      setQrLink(link);
+    } catch {
+      toast({ title: 'Não foi possível gerar o QR Code', kind: 'error' });
+    } finally {
+      setQrBusy(false);
+    }
+  };
+
+  const handleApplyPaste = () => {
+    try {
+      const parsed = parseConfigLink(pasteText);
+      githubForm.applyConfig(parsed);
+      setPasteText('');
+      if (parsed.token) {
+        toast({ title: 'Configuração aplicada', description: `${parsed.owner}/${parsed.repo} · token incluído`, kind: 'success' });
+      } else {
+        toast({
+          title: 'Configuração aplicada — falta o token',
+          description: `${parsed.owner}/${parsed.repo}. O texto não trouxe o token: digite o PAT no campo acima e salve.`,
+          kind: 'info',
+        });
+      }
+    } catch (err) {
+      toast({
+        title: 'Não entendi essa configuração',
+        description: err instanceof Error ? err.message : 'Cole o link, o JSON ou "usuário/repositório".',
+        kind: 'error',
+      });
+    }
+  };
 
   const handleSaveHousehold = (e: FormEvent) => {
     e.preventDefault();
@@ -603,23 +702,134 @@ export function Config() {
         </div>
       </Card>
 
-      {/* (d) Sincronização */}
-      <Card className="space-y-3 p-4 sm:p-5">
+      {/* (d) Conexão com GitHub */}
+      <Card className="space-y-4 p-4 sm:p-5">
         <SectionTitle
-          icon={supabaseConfigured ? Cloud : CloudOff}
-          title="Sincronização"
-          description="Como os dados da família são guardados e compartilhados."
+          icon={GitBranch}
+          title="Conexão com GitHub"
+          description="Sincronize o orçamento entre os aparelhos do casal: os dados ficam num arquivo do seu repositório privado no GitHub. Sem conectar, o app funciona só neste aparelho."
         />
-        {supabaseConfigured ? (
-          <p className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
-            Supabase conectado (sincronização em nuvem disponível)
-          </p>
-        ) : (
-          <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm leading-relaxed text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
-            Modo local (localStorage) — configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY no .env para sincronizar
-            o casal (ver README)
+
+        {/* Status atual + sincronizar agora */}
+        <div className="flex flex-wrap items-center gap-2">
+          <SyncStatusPill status={syncStatus} />
+          {githubConfig && (
+            <span className="text-sm text-slate-600 dark:text-zinc-300">
+              {githubConfig.owner}/{githubConfig.repo}
+              <span className="text-slate-400 dark:text-zinc-500"> · branch {githubConfig.branch}</span>
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => void syncNow()}
+            disabled={syncStatus === 'nao-conectado' || syncStatus === 'salvando'}
+            title={syncStatus === 'nao-conectado' ? 'Conecte o GitHub abaixo para sincronizar' : 'Sincronizar agora'}
+            className={`${btnOutline} !px-3 !py-2 text-xs`}
+          >
+            <RefreshCw className={`h-4 w-4 ${syncStatus === 'salvando' ? 'animate-spin' : ''}`} /> Sincronizar agora
+          </button>
+        </div>
+        {syncStatus === 'erro' && syncError && (
+          <p className="rounded-xl bg-rose-50 px-4 py-3 text-sm leading-relaxed text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
+            {syncError}
           </p>
         )}
+        {githubRepoPrivate === false && (
+          <p className="flex items-start gap-2 rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium leading-relaxed text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            Este repositório é PÚBLICO — seus dados financeiros ficariam visíveis. Torne-o privado em GitHub →
+            Settings → Danger Zone → Change visibility.
+          </p>
+        )}
+        {githubRepoPrivate === true && (
+          <p className="flex items-center gap-2 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+            <Lock className="h-4 w-4" /> Repositório privado — só quem tem acesso ao repo vê os dados.
+          </p>
+        )}
+
+        <GitHubSetupForm form={githubForm} mode="config" />
+
+        {/* Compartilhar a configuração com o 2º celular */}
+        <div className="space-y-3 border-t border-slate-100 pt-4 dark:border-zinc-800">
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-zinc-200">
+            <QrCode className="h-4 w-4" /> Levar esta conexão para o outro celular
+          </h3>
+          <p className="text-sm leading-relaxed text-slate-600 dark:text-zinc-300">
+            Gere um link ou QR Code com o usuário, o repositório e a branch. No outro aparelho, basta abrir o app e
+            colar a configuração abaixo — ou apontar a câmera para o QR Code.
+          </p>
+          <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+            <input
+              type="checkbox"
+              checked={includeToken}
+              onChange={(e) => setIncludeToken(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500"
+            />
+            <span>
+              <span className="font-medium text-slate-700 dark:text-zinc-200">Incluir o token no QR/link</span>
+              <span className="block text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
+                Sem o token, o outro aparelho vai pedir o PAT na hora de conectar.
+              </span>
+            </span>
+          </label>
+          {includeToken && (
+            <p className="flex items-start gap-2 rounded-xl bg-rose-50 px-3 py-2.5 text-sm leading-relaxed text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              Quem tiver este link tem acesso de escrita ao seu repositório. Envie só por canal privado (WhatsApp
+              direto) e revogue o token se vazar.
+            </p>
+          )}
+          {includeToken && !githubForm.token.trim() && (
+            <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-300">
+              O token ainda não foi digitado no campo do PAT acima — o link/QR sairá sem ele até você digitá-lo.
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => void handleCopyConfig()} className={btnOutline}>
+              <Copy className="h-4 w-4" /> Copiar configuração
+            </button>
+            <button type="button" onClick={() => void handleShowQR()} disabled={qrBusy} className={btnOutline}>
+              <QrCode className="h-4 w-4" /> {qrBusy ? 'Gerando…' : 'Mostrar QR Code'}
+            </button>
+          </div>
+          {qrDataUrl && (
+            <div className="space-y-2 rounded-xl border border-slate-200 p-4 text-center dark:border-zinc-800">
+              <img src={qrDataUrl} alt="QR Code com a configuração do GitHub" className="mx-auto h-44 w-44" />
+              <p className="text-xs break-all text-slate-500 dark:text-zinc-400">{qrLink}</p>
+            </div>
+          )}
+
+          <div className="space-y-2">
+            <label className="block">
+              <span className={labelCls}>Colar configuração do outro aparelho</span>
+              <textarea
+                value={pasteText}
+                onChange={(e) => setPasteText(e.target.value)}
+                rows={3}
+                placeholder={'Cole aqui o link (orcamento-familiar://github-config?...), o JSON da configuração ou "usuário/repositório"'}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                className={`${inputCls} resize-y`}
+              />
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleApplyPaste}
+                disabled={!pasteText.trim()}
+                className={btnPrimary}
+              >
+                Aplicar configuração
+              </button>
+              {githubConfig && (
+                <span className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                  <CheckCircle2 className="h-4 w-4" /> Já conectado a {githubConfig.owner}/{githubConfig.repo}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
       </Card>
 
       {/* Prévia do arquivo do orçamento importado */}
