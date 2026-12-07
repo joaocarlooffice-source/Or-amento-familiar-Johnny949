@@ -125,7 +125,7 @@ export function GitHubConflictModal() {
               type="button"
               onClick={() => void handleResolve('merge')}
               disabled={busy !== null}
-              className="w-full rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-60"
+              className="w-full rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60"
             >
               {busy === 'merge' ? 'Mesclando…' : 'Mesclar (recomendado)'}
             </button>
@@ -133,7 +133,7 @@ export function GitHubConflictModal() {
               type="button"
               onClick={() => void handleResolve('remote')}
               disabled={busy !== null}
-              className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 disabled:opacity-60"
+              className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 disabled:opacity-60"
             >
               {busy === 'remote' ? 'Aplicando…' : 'Usar versão da nuvem'}
             </button>

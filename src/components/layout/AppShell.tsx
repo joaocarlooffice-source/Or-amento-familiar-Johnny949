@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeftRight,
+  Check,
   ChevronsLeft,
   ChevronsRight,
   CreditCard,
@@ -8,6 +9,7 @@ import {
   EyeOff,
   LayoutDashboard,
   Moon,
+  Palette,
   Plus,
   RefreshCw,
   Settings,
@@ -18,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../store/AppContext';
 import { useGithubSync } from '../../lib/github-sync-contract';
+import { ACCENTS } from '../../lib/theme';
 import { SyncStatusPill } from '../SyncStatusPill';
 import type { PageKey } from '../../types';
 
@@ -40,14 +43,31 @@ const NAV_ITEMS: NavItem[] = [
 const MOBILE_NAV = NAV_ITEMS.slice(0, 5);
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { state, page, setPage, privacy, togglePrivacy, dark, toggleDark, setQuickOpen } =
+  const { state, page, setPage, privacy, togglePrivacy, dark, toggleDark, setQuickOpen, accent, setAccent } =
     useApp();
   const { syncStatus, syncNow } = useGithubSync();
   const [collapsed, setCollapsed] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const paletteRef = useRef<HTMLDivElement>(null);
+
+  // Fecha o seletor de cor ao clicar fora ou apertar Esc.
+  useEffect(() => {
+    if (!paletteOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (paletteRef.current && !paletteRef.current.contains(e.target as Node)) setPaletteOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPaletteOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [paletteOpen]);
 
   const active = (key: string) =>
     page === key
-      ? 'bg-emerald-500/10 font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400'
+      ? 'bg-accent-soft font-semibold text-accent dark:bg-accent-soft'
       : 'text-slate-600 hover:bg-slate-100 hover:text-slate-800 dark:text-zinc-400 dark:hover:bg-zinc-800/70 dark:hover:text-zinc-200';
 
   return (
@@ -60,7 +80,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           }`}
         >
           <div className="flex items-center gap-3 px-4 pt-5 pb-4">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-white shadow-sm">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent text-white shadow-sm">
               <Wallet className="h-5 w-5" />
             </div>
             {!collapsed && (
@@ -98,7 +118,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               type="button"
               onClick={() => setQuickOpen(true)}
               title={collapsed ? 'Novo lançamento' : undefined}
-              className={`flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-950 ${
+              className={`flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-950 ${
                 collapsed ? 'px-0' : ''
               }`}
             >
@@ -123,7 +143,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-[#F8FAFC]/85 backdrop-blur-md dark:border-zinc-800 dark:bg-[#09090B]/85">
             <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
               <div className="flex min-w-0 items-center gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500 text-white md:hidden">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent text-white md:hidden">
                   <Wallet className="h-5 w-5" />
                 </div>
                 <div className="min-w-0">
@@ -150,17 +170,61 @@ export function AppShell({ children }: { children: ReactNode }) {
                         ? 'Conecte o GitHub em Configurações para sincronizar'
                         : 'Sincronizar agora'
                     }
-                    className="hidden rounded-full p-2 text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-40 sm:block dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                    className="hidden rounded-full p-2 text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 sm:block dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
                   >
                     <RefreshCw className={`h-4 w-4 ${syncStatus === 'salvando' ? 'animate-spin' : ''}`} />
                   </button>
                 </span>
+                <div className="relative" ref={paletteRef}>
+                  <button
+                    type="button"
+                    onClick={() => setPaletteOpen((o) => !o)}
+                    aria-label="Mudar a cor do app"
+                    title="Mudar a cor do app"
+                    aria-expanded={paletteOpen}
+                    className="rounded-full p-2.5 text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                  >
+                    <Palette className="h-5 w-5" />
+                  </button>
+                  {paletteOpen && (
+                    <div className="absolute right-0 z-50 mt-2 w-60 rounded-2xl border border-slate-200 bg-white p-3 shadow-lg dark:border-zinc-800 dark:bg-zinc-900">
+                      <p className="mb-2 text-xs font-semibold text-slate-500 dark:text-zinc-400">
+                        Cor do app
+                      </p>
+                      <div className="grid grid-cols-7 gap-1.5">
+                        {ACCENTS.map((a) => (
+                          <button
+                            key={a.id}
+                            type="button"
+                            onClick={() => setAccent(a.id)}
+                            title={a.name}
+                            aria-label={`Cor ${a.name}`}
+                            aria-pressed={accent === a.id}
+                            className={`flex h-8 w-8 items-center justify-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-900 ${
+                              accent === a.id ? 'ring-2 ring-slate-800 ring-offset-2 dark:ring-zinc-100' : ''
+                            }`}
+                            style={{ backgroundColor: a.main }}
+                          >
+                            {accent === a.id && <Check className="h-4 w-4 text-white" strokeWidth={3} />}
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => { setPaletteOpen(false); setPage('config'); }}
+                        className="mt-3 w-full rounded-lg px-2 py-1.5 text-left text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                      >
+                        Mais opções de tema em Configurações →
+                      </button>
+                    </div>
+                  )}
+                </div>
                 <button
                   type="button"
                   onClick={togglePrivacy}
                   aria-label={privacy ? 'Mostrar valores' : 'Ocultar valores'}
                   title={privacy ? 'Mostrar valores' : 'Ocultar valores'}
-                  className="rounded-full p-2.5 text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                  className="rounded-full p-2.5 text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
                 >
                   {privacy ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                 </button>
@@ -169,7 +233,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   onClick={toggleDark}
                   aria-label={dark ? 'Mudar para modo claro' : 'Mudar para modo escuro'}
                   title={dark ? 'Modo claro' : 'Modo escuro'}
-                  className="rounded-full p-2.5 text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                  className="rounded-full p-2.5 text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
                 >
                   {dark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
                 </button>
@@ -178,7 +242,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   onClick={() => setPage('config')}
                   aria-label="Configurações"
                   title="Configurações"
-                  className="rounded-full p-2.5 text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 md:hidden dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                  className="rounded-full p-2.5 text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent md:hidden dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
                 >
                   <Settings className="h-5 w-5" />
                 </button>
@@ -215,7 +279,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               type="button"
               onClick={() => setQuickOpen(true)}
               aria-label="Novo lançamento"
-              className="flex h-12 w-12 -translate-y-4 items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-500/40 ring-4 ring-[#F8FAFC] transition hover:bg-emerald-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 dark:ring-[#09090B]"
+              className="flex h-12 w-12 -translate-y-4 items-center justify-center rounded-full bg-accent text-white shadow-lg shadow-accent ring-4 ring-[#F8FAFC] transition hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 dark:ring-[#09090B]"
             >
               <Plus className="h-6 w-6" strokeWidth={2.5} />
             </button>
@@ -254,7 +318,7 @@ function MobileNavButton({
       aria-current={isActive ? 'page' : undefined}
       className={`flex flex-col items-center gap-0.5 rounded-lg px-1 py-1 text-[10px] font-medium transition ${
         isActive
-          ? 'text-emerald-600 dark:text-emerald-400'
+          ? 'text-accent'
           : 'text-slate-400 hover:text-slate-600 dark:text-zinc-500 dark:hover:text-zinc-300'
       }`}
     >

@@ -2,23 +2,29 @@ import { useRef, useState, type FormEvent } from 'react';
 import QRCode from 'qrcode';
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   Copy,
   Database,
   Download,
   GitBranch,
   Lock,
+  Moon,
+  Palette,
   Pencil,
   Plus,
   QrCode,
   RefreshCw,
+  Settings,
   Share2,
+  Sun,
   Tags,
   Trash2,
   Upload,
   Users,
 } from 'lucide-react';
-import { useApp, transactionsToCSV } from '../store/AppContext';
+import { useApp, transactionsToCSV, type ThemeMode } from '../store/AppContext';
+import { ACCENTS } from '../lib/theme';
 import { useGithubSync } from '../lib/github-sync-contract';
 import {
   buildConfigLink,
@@ -38,15 +44,15 @@ import { GitHubSetupForm, useGithubSetupForm } from '../components/GitHubSetupFo
 import { SyncStatusPill } from '../components/SyncStatusPill';
 
 const inputCls =
-  'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm outline-none transition focus:border-emerald-500 focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100';
+  'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm outline-none transition focus:border-accent focus-visible:ring-2 focus-visible:ring-accent dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100';
 
 const labelCls = 'mb-1 block text-xs font-medium text-slate-500 dark:text-zinc-400';
 
 const btnPrimary =
-  'inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500';
+  'inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent';
 
 const btnOutline =
-  'inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800';
+  'inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800';
 
 const btnDanger =
   'inline-flex items-center gap-2 rounded-xl bg-rose-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500';
@@ -75,7 +81,7 @@ function downloadFile(filename: string, content: string, mime: string) {
 function SectionTitle({ icon: Icon, title, description }: { icon: typeof Users; title: string; description?: string }) {
   return (
     <div className="flex items-start gap-3">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
         <Icon className="h-5 w-5" />
       </span>
       <div>
@@ -87,7 +93,7 @@ function SectionTitle({ icon: Icon, title, description }: { icon: typeof Users; 
 }
 
 export function Config() {
-  const { state, dispatch, toast } = useApp();
+  const { state, dispatch, toast, themeMode, setThemeMode, accent, setAccent } = useApp();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const shareFileInputRef = useRef<HTMLInputElement>(null);
   const [sharePreview, setSharePreview] = useState<ParsedShare | null>(null);
@@ -380,6 +386,86 @@ export function Config() {
         </p>
       </div>
 
+      {/* (a0) Tema e cores */}
+      <Card className="space-y-4 p-4 sm:p-5">
+        <SectionTitle
+          icon={Palette}
+          title="Tema e cores"
+          description="Escolha o modo claro, escuro ou automático e a cor de destaque do app. A mudança é imediata e vale para este aparelho."
+        />
+        <div>
+          <h3 className="mb-2 text-sm font-semibold text-slate-700 dark:text-zinc-200">Modo</h3>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Modo de tema">
+            {(
+              [
+                { id: 'claro', label: 'Claro', icon: Sun },
+                { id: 'escuro', label: 'Escuro', icon: Moon },
+                { id: 'sistema', label: 'Sistema', icon: Settings },
+              ] as { id: ThemeMode; label: string; icon: typeof Sun }[]
+            ).map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setThemeMode(id)}
+                aria-pressed={themeMode === id}
+                className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                  themeMode === id
+                    ? 'border-accent bg-accent-soft text-accent'
+                    : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800'
+                }`}
+              >
+                <Icon className="h-4 w-4" /> {label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1.5 text-xs text-slate-500 dark:text-zinc-400">
+            {themeMode === 'sistema'
+              ? 'Segue o modo do aparelho automaticamente (claro de dia, escuro à noite).'
+              : themeMode === 'escuro'
+                ? 'Modo escuro ativo neste aparelho.'
+                : 'Modo claro ativo neste aparelho.'}
+          </p>
+        </div>
+        <div>
+          <h3 className="mb-2 text-sm font-semibold text-slate-700 dark:text-zinc-200">Cor de destaque</h3>
+          <div className="grid grid-cols-4 gap-2 sm:grid-cols-7" role="group" aria-label="Cor de destaque">
+            {ACCENTS.map((a) => {
+              const selected = accent === a.id;
+              return (
+                <button
+                  key={a.id}
+                  type="button"
+                  onClick={() => setAccent(a.id)}
+                  aria-pressed={selected}
+                  title={a.name}
+                  className={`flex flex-col items-center gap-1.5 rounded-xl border px-2 py-3 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                    selected
+                      ? 'border-accent bg-accent-soft'
+                      : 'border-slate-200 hover:bg-slate-50 dark:border-zinc-700 dark:hover:bg-zinc-800'
+                  }`}
+                >
+                  <span
+                    className={`flex h-9 w-9 items-center justify-center rounded-full text-white ${
+                      selected ? 'ring-2 ring-slate-800 ring-offset-2 dark:ring-zinc-100' : ''
+                    }`}
+                    style={{ backgroundColor: a.main }}
+                    aria-hidden
+                  >
+                    {selected && <Check className="h-4 w-4" strokeWidth={3} />}
+                  </span>
+                  <span className={`text-xs font-medium ${selected ? 'text-accent' : 'text-slate-600 dark:text-zinc-300'}`}>
+                    {a.name}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-1.5 text-xs text-slate-500 dark:text-zinc-400">
+            A cor muda botões, menus e destaques. Receitas continuam verdes e despesas rosas.
+          </p>
+        </div>
+      </Card>
+
       {/* (a) Família */}
       <Card className="space-y-4 p-4 sm:p-5">
         <SectionTitle icon={Users} title="Família" description="Nomes exibidos no app e saldo acumulado anterior." />
@@ -479,14 +565,14 @@ export function Config() {
                           <button
                             type="button"
                             onClick={() => handleRenameSave(cat)}
-                            className="rounded-lg bg-emerald-500 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                            className="rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-white transition hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                           >
                             Salvar
                           </button>
                           <button
                             type="button"
                             onClick={() => setRenamingId(null)}
-                            className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                            className="rounded-lg px-3 py-2 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:text-zinc-400 dark:hover:bg-zinc-800"
                           >
                             Cancelar
                           </button>
@@ -513,7 +599,7 @@ export function Config() {
                           onChange={(e) => handleBudgetChange(cat, e.target.value)}
                           placeholder="—"
                           aria-label={`Teto mensal de ${cat.name}`}
-                          className="w-28 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-800 shadow-sm outline-none transition focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                          className="w-28 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-800 shadow-sm outline-none transition focus:border-accent dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
                         />
                       </label>
                       <div className="flex items-center gap-1">
@@ -525,7 +611,7 @@ export function Config() {
                           }}
                           title="Renomear categoria"
                           aria-label={`Renomear categoria ${cat.name}`}
-                          className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                          className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
                         >
                           <Pencil className="h-4 w-4" />
                         </button>
@@ -534,7 +620,7 @@ export function Config() {
                           onClick={() => handleDeleteCategory(cat)}
                           title="Excluir categoria"
                           aria-label={`Excluir categoria ${cat.name}`}
-                          className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 dark:hover:bg-zinc-800"
+                          className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:hover:bg-zinc-800"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -588,7 +674,7 @@ export function Config() {
                     onClick={() => setNewCatColor(c)}
                     aria-label={`Cor ${c}`}
                     aria-pressed={newCatColor === c}
-                    className={`h-7 w-7 rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-900 ${
+                    className={`h-7 w-7 rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-900 ${
                       newCatColor === c ? 'ring-2 ring-slate-800 ring-offset-2 dark:ring-zinc-100' : ''
                     }`}
                     style={{ backgroundColor: c }}
@@ -763,7 +849,7 @@ export function Config() {
               type="checkbox"
               checked={includeToken}
               onChange={(e) => setIncludeToken(e.target.checked)}
-              className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-500"
+              className="mt-0.5 h-4 w-4 shrink-0 accent-accent"
             />
             <span>
               <span className="font-medium text-slate-700 dark:text-zinc-200">Incluir o token no QR/link</span>

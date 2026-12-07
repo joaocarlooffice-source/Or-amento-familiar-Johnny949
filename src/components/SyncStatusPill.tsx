@@ -16,7 +16,7 @@ const META: Record<
     label: 'Sincronizado',
     short: 'Sincronizado',
     icon: CheckCircle2,
-    cls: 'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/30',
+    cls: 'bg-accent-soft text-accent ring-accent dark:bg-accent-soft ',
   },
   salvando: {
     label: 'Salvando…',
@@ -62,7 +62,7 @@ export function SyncStatusPill({
   const meta = META[status];
   const Icon = meta.icon;
   const cls = `inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 transition ${meta.cls} ${
-    onClick ? 'hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500' : ''
+    onClick ? 'hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent' : ''
   }`;
   const content = (
     <>

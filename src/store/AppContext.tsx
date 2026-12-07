@@ -22,6 +22,22 @@ import {
   type SyncStatus,
 } from '../lib/github-sync';
 import { addMonthsISO, uid } from '../lib/format';
+import { applyAccent, loadAccent, type AccentId } from '../lib/theme';
+
+export type ThemeMode = 'claro' | 'escuro' | 'sistema';
+
+/** Lê o modo salvo; migra o formato antigo ('dark'/'light'). */
+function loadThemeMode(): ThemeMode {
+  try {
+    const raw = localStorage.getItem('orcamento-familiar:theme');
+    if (raw === 'claro' || raw === 'escuro' || raw === 'sistema') return raw;
+    if (raw === 'dark') return 'escuro';
+    if (raw === 'light') return 'claro';
+  } catch {
+    // armazenamento indisponível — segue com o padrão
+  }
+  return 'claro';
+}
 
 export type NewTransactionInput = Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'> & {
   installments?: number; // >1: gera N parcelas mensais
@@ -148,6 +164,10 @@ interface AppContextValue {
   togglePrivacy: () => void;
   dark: boolean;
   toggleDark: () => void;
+  themeMode: ThemeMode;
+  setThemeMode: (m: ThemeMode) => void;
+  accent: AccentId;
+  setAccent: (a: AccentId) => void;
   toast: (t: Omit<ToastMsg, 'id'>) => void;
   toasts: ToastMsg[];
   dismissToast: (id: string) => void;
@@ -185,9 +205,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, undefined, loadState);
   const [page, setPage] = useState('dashboard');
   const [privacy, setPrivacy] = useState(false);
-  const [dark, setDark] = useState(() => {
-    try { return localStorage.getItem('orcamento-familiar:theme') === 'dark'; } catch { return false; }
-  });
+  // ── Tema: modo claro/escuro/sistema + cor de destaque ──────────────────
+  const [themeMode, setThemeModeState] = useState<ThemeMode>(loadThemeMode);
+  const [systemDark, setSystemDark] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches,
+  );
+  const dark = themeMode === 'escuro' || (themeMode === 'sistema' && systemDark);
+  const [accent, setAccentState] = useState<AccentId>(loadAccent);
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
   const [quickOpen, setQuickOpen] = useState(false);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
@@ -226,10 +253,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => { conflictRef.current = conflict; }, [conflict]);
 
   useEffect(() => { saveState(state); }, [state]);
+
+  // Modo do sistema: acompanha a preferência do aparelho em tempo real.
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
-    try { localStorage.setItem('orcamento-familiar:theme', dark ? 'dark' : 'light'); } catch { /* noop */ }
-  }, [dark]);
+    try { localStorage.setItem('orcamento-familiar:theme', themeMode); } catch { /* noop */ }
+  }, [dark, themeMode]);
+
+  // Cor de destaque: aplica no <html> (data-accent) sempre que muda.
+  useEffect(() => { applyAccent(accent); }, [accent]);
 
   const toast = useCallback((t: Omit<ToastMsg, 'id'>) => {
     const id = uid();
@@ -567,17 +607,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [attemptPush, syncNow]);
 
+  const setThemeMode = useCallback((m: ThemeMode) => setThemeModeState(m), []);
+  const toggleDark = useCallback(
+    () => setThemeModeState((cur) => (cur === 'escuro' || (cur === 'sistema' && systemDark) ? 'claro' : 'escuro')),
+    [systemDark],
+  );
+  const setAccent = useCallback((a: AccentId) => setAccentState(a), []);
+
   const value = useMemo<AppContextValue>(() => ({
     state, dispatch, page, setPage,
     privacy, togglePrivacy: () => setPrivacy((p) => !p),
-    dark, toggleDark: () => setDark((d) => !d),
+    dark, toggleDark,
+    themeMode, setThemeMode,
+    accent, setAccent,
     toast, toasts, dismissToast: (id) => setToasts((prev) => prev.filter((x) => x.id !== id)),
     quickOpen, setQuickOpen, editingTx, setEditingTx,
     syncStatus, syncError, githubConfig, githubRepoPrivate,
     syncNow, saveGithubConfig, clearGithubConfig,
     conflict, resolveConflict,
     dismissGithubSetup, showGithubSetup, setShowGithubSetup,
-  }), [state, page, privacy, dark, toast, toasts, quickOpen, editingTx,
+  }), [state, page, privacy, dark, toggleDark, themeMode, setThemeMode, accent, setAccent, toast, toasts, quickOpen, editingTx,
     syncStatus, syncError, githubConfig, githubRepoPrivate,
     syncNow, saveGithubConfig, clearGithubConfig, conflict, resolveConflict,
     dismissGithubSetup, showGithubSetup]);

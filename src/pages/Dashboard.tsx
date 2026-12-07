@@ -275,7 +275,7 @@ export function Dashboard() {
                       type="button"
                       onClick={() => setSelectedCategoryId((cur) => (cur === c.categoryId ? null : c.categoryId))}
                       className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition hover:bg-slate-100 dark:hover:bg-slate-800 ${
-                        selectedCategoryId === c.categoryId ? 'bg-slate-100 dark:bg-slate-800 ring-1 ring-emerald-500' : ''
+                        selectedCategoryId === c.categoryId ? 'bg-slate-100 dark:bg-slate-800 ring-1 ring-accent' : ''
                       }`}
                     >
                       <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: c.color }} />
@@ -393,7 +393,7 @@ export function Dashboard() {
             <button
               type="button"
               onClick={() => setSelectedCategoryId(null)}
-              className="flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:bg-emerald-500/25"
+              className="flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent hover:bg-accent-soft"
             >
               Filtrando: {selectedCategoryName}
               <X className="h-3.5 w-3.5" />

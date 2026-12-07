@@ -16,8 +16,8 @@ const TONE_STYLES = {
     value: 'text-slate-800 dark:text-zinc-100',
   },
   accent: {
-    icon: 'bg-emerald-500 text-white dark:bg-emerald-500 dark:text-white',
-    value: 'text-emerald-600 dark:text-emerald-400',
+    icon: 'bg-accent text-white',
+    value: 'text-accent',
   },
 } as const;
 

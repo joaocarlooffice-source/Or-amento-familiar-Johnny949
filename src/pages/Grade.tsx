@@ -74,7 +74,7 @@ function PlannedCell({
             if (e.key === 'Enter') commit();
             if (e.key === 'Escape') setEditing(false);
           }}
-          className="w-full rounded-md border border-emerald-500 bg-white px-1.5 py-1 text-right text-sm font-semibold text-slate-900 outline-none dark:bg-slate-900 dark:text-white"
+          className="w-full rounded-md border border-accent bg-white px-1.5 py-1 text-right text-sm font-semibold text-slate-900 outline-none dark:bg-slate-900 dark:text-white"
           aria-label={`Valor planejado de ${MONTHS_SHORT[month - 1]}`}
         />
       ) : (
@@ -82,7 +82,7 @@ function PlannedCell({
           type="button"
           onClick={startEditing}
           title="Clique para editar o valor planejado"
-          className="block w-full rounded-md px-1 py-0.5 text-right transition hover:bg-emerald-50 dark:hover:bg-emerald-500/10"
+          className="block w-full rounded-md px-1 py-0.5 text-right transition hover:bg-accent-soft dark:hover:bg-accent-soft"
         >
           <span
             className={`block text-sm font-semibold ${
@@ -252,10 +252,10 @@ export function Grade() {
     realizedFn: ((m: number) => number) | null,
     opts?: { negativeRed?: boolean; totalOverride?: number },
   ): ReactNode => (
-    <tr key={label} className="bg-emerald-50/60 dark:bg-emerald-500/5">
+    <tr key={label} className="bg-accent-soft dark:bg-accent-soft">
       <th
         scope="row"
-        className="sticky left-0 z-10 min-w-[168px] border-b border-slate-200 bg-emerald-50 px-3 py-2 text-left dark:border-slate-700 dark:bg-emerald-500/10"
+        className="sticky left-0 z-10 min-w-[168px] border-b border-slate-200 bg-accent-soft px-3 py-2 text-left dark:border-slate-700 dark:bg-accent-soft"
       >
         <span className="text-sm font-bold text-slate-900 dark:text-white">{label}</span>
       </th>
