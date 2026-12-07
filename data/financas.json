@@ -283,17 +283,7 @@
     }
   ],
   "transactions": [],
-  "cards": [
-    {
-      "name": "Nubank",
-      "holder": "casal",
-      "limit": 6000,
-      "closingDay": 10,
-      "dueDay": 15,
-      "color": "#a855f7",
-      "id": "mxcl7570-tdhuopi"
-    }
-  ],
+  "cards": [],
   "goals": [],
   "planned": [],
   "householdName": "Nossa Família",
