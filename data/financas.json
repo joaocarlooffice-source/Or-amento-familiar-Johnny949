@@ -455,6 +455,12 @@
       "year": 2026,
       "month": 1,
       "amount": 3000
+    },
+    {
+      "categoryId": "mxcku32f-i7rf8pa",
+      "year": 2026,
+      "month": 1,
+      "amount": 1200
     }
   ],
   "householdName": "Nossa Família",
