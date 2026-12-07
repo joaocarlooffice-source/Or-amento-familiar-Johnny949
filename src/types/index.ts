@@ -1,0 +1,100 @@
+// ── Tipos do domínio: Orçamento Familiar ────────────────────────────────
+
+export type Owner = 'eu' | 'conjuge' | 'casal';
+export type TxType = 'receita' | 'despesa';
+export type CategoryKind = 'receita' | 'fixa' | 'cartao' | 'eventual';
+export type TxStatus = 'pago' | 'pendente' | 'atrasado';
+
+export interface Category {
+  id: string;
+  name: string;
+  kind: CategoryKind;
+  color: string;
+  icon: string; // nome do ícone Lucide (string, resolvido em lib/icons.ts)
+  owner?: Owner;
+  budgetMonthly?: number; // teto mensal planejado (R$)
+}
+
+export interface Recurrence {
+  frequency: 'mensal';
+  installmentsTotal?: number; // ex.: compra em 12x
+  installmentNumber?: number; // parcela atual (1..N)
+  groupId?: string; // agrupa as parcelas de uma mesma compra
+}
+
+export interface Transaction {
+  id: string;
+  description: string;
+  amount: number; // valor da parcela/lançamento (sempre positivo; o tipo define o sinal)
+  type: TxType;
+  categoryId: string;
+  owner: Owner;
+  date: string; // YYYY-MM-DD (data de vencimento / competência)
+  status: TxStatus;
+  recurring?: Recurrence;
+  cardId?: string;
+  goalId?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Card {
+  id: string;
+  name: string;
+  holder: Owner;
+  limit: number;
+  closingDay: number; // 1..31
+  dueDay: number; // 1..31
+  color: string;
+}
+
+export interface Goal {
+  id: string;
+  name: string;
+  target: number;
+  current: number;
+  monthlyContribution?: number; // aporte mensal planejado (para previsão)
+  deadline?: string; // YYYY-MM-DD
+  color: string;
+  createdAt: string;
+}
+
+export interface PlannedCell {
+  // valor planejado (orçado) de uma categoria/bloco num mês específico
+  categoryId: string; // ou bloco especial: '__receitas' | '__fixas' | '__cartoes' | '__eventuais'
+  year: number;
+  month: number; // 1..12
+  amount: number;
+}
+
+export interface AppState {
+  version: 1;
+  categories: Category[];
+  transactions: Transaction[];
+  cards: Card[];
+  goals: Goal[];
+  planned: PlannedCell[];
+  householdName: string;
+  memberNames: { eu: string; conjuge: string };
+  openingBalance: number; // saldo inicial (acumulado anterior ao ano vigente)
+  createdAt: string;
+}
+
+export type PageKey =
+  | 'dashboard'
+  | 'grade'
+  | 'lancamentos'
+  | 'cartoes'
+  | 'metas'
+  | 'config';
+
+export const MONTHS_PT = [
+  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
+];
+
+export const MONTHS_SHORT = [
+  'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun',
+  'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez',
+];
