@@ -627,6 +627,12 @@
       "year": 2026,
       "month": 3,
       "amount": 470
+    },
+    {
+      "categoryId": "cat-financiamento-parcelas",
+      "year": 2026,
+      "month": 1,
+      "amount": 903
     }
   ],
   "householdName": "Nossa Família",
