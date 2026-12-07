@@ -1,1 +1,306 @@
-{"cards":[],"categories":[{"color":"#10b981","icon":"Wallet","id":"cat-minha-renda","kind":"receita","name":"Minha Renda"},{"color":"#059669","icon":"Wallet","id":"cat-renda-conjuge","kind":"receita","name":"Renda do Cônjuge"},{"color":"#34d399","icon":"PlusCircle","id":"cat-outras-receitas","kind":"receita","name":"Outras Receitas"},{"color":"#6366f1","icon":"Home","id":"cat-aluguel","kind":"fixa","name":"Aluguel"},{"color":"#0ea5e9","icon":"Droplets","id":"cat-agua","kind":"fixa","name":"Água"},{"color":"#f59e0b","icon":"Zap","id":"cat-energia","kind":"fixa","name":"Energia"},{"color":"#8b5cf6","icon":"Phone","id":"cat-telefone","kind":"fixa","name":"Telefone"},{"color":"#06b6d4","icon":"Wifi","id":"cat-internet","kind":"fixa","name":"Internet"},{"color":"#f97316","icon":"Car","id":"cat-transporte","kind":"fixa","name":"Transporte"},{"color":"#ef4444","icon":"Fuel","id":"cat-combustivel","kind":"fixa","name":"Combustível"},{"color":"#64748b","icon":"ShieldCheck","id":"cat-seguro","kind":"fixa","name":"Seguro"},{"color":"#64748b","icon":"FileText","id":"cat-ipva-licenciamento","kind":"fixa","name":"IPVA / Licenciamento"},{"color":"#a855f7","icon":"GraduationCap","id":"cat-educacao","kind":"fixa","name":"Educação"},{"color":"#94a3b8","icon":"MoreHorizontal","id":"cat-outros-fixos","kind":"fixa","name":"Outros Fixos"},{"color":"#ec4899","icon":"CreditCard","id":"cat-cartao-credito","kind":"cartao","name":"Cartão de Crédito"},{"color":"#f43f5e","icon":"Landmark","id":"cat-financiamento-parcelas","kind":"eventual","name":"Financiamento / Parcelas"},{"color":"#14b8a6","icon":"Plane","id":"cat-viagem","kind":"eventual","name":"Viagem"},{"color":"#eab308","icon":"Receipt","id":"cat-impostos","kind":"eventual","name":"Impostos (IR / IPTU)"},{"color":"#f97316","icon":"AlertTriangle","id":"cat-imprevistos","kind":"eventual","name":"Imprevistos"},{"color":"#94a3b8","icon":"Sparkles","id":"cat-outros-eventuais","kind":"eventual","name":"Outros Eventuais"}],"createdAt":"2026-12-07T00:36:37.170Z","goals":[],"householdName":"Nossa Família","memberNames":{"conjuge":"Cônjuge","eu":"Eu"},"openingBalance":0,"planned":[],"transactions":[],"version":1}
+{
+  "version": 1,
+  "categories": [
+    {
+      "name": "Minha Renda",
+      "kind": "receita",
+      "color": "#10b981",
+      "icon": "Wallet",
+      "id": "mxcknd2e-syh5k4v"
+    },
+    {
+      "name": "Renda do Cônjuge",
+      "kind": "receita",
+      "color": "#059669",
+      "icon": "Wallet",
+      "id": "mxcknd2e-fqltx5m"
+    },
+    {
+      "name": "Outras Receitas",
+      "kind": "receita",
+      "color": "#34d399",
+      "icon": "PlusCircle",
+      "id": "mxcknd2e-arpqch6"
+    },
+    {
+      "name": "Aluguel",
+      "kind": "fixa",
+      "color": "#6366f1",
+      "icon": "Home",
+      "id": "mxcknd2e-dpctw4c"
+    },
+    {
+      "name": "Água",
+      "kind": "fixa",
+      "color": "#0ea5e9",
+      "icon": "Droplets",
+      "id": "mxcknd2e-9raenvq"
+    },
+    {
+      "name": "Energia",
+      "kind": "fixa",
+      "color": "#f59e0b",
+      "icon": "Zap",
+      "id": "mxcknd2e-ohbx3yk"
+    },
+    {
+      "name": "Telefone",
+      "kind": "fixa",
+      "color": "#8b5cf6",
+      "icon": "Phone",
+      "id": "mxcknd2e-9up66i3"
+    },
+    {
+      "name": "Internet",
+      "kind": "fixa",
+      "color": "#06b6d4",
+      "icon": "Wifi",
+      "id": "mxcknd2e-2b1ldwa"
+    },
+    {
+      "name": "Transporte",
+      "kind": "fixa",
+      "color": "#f97316",
+      "icon": "Car",
+      "id": "mxcknd2e-98io3aq"
+    },
+    {
+      "name": "Combustível",
+      "kind": "fixa",
+      "color": "#ef4444",
+      "icon": "Fuel",
+      "id": "mxcknd2e-73sd81g"
+    },
+    {
+      "name": "Seguro",
+      "kind": "fixa",
+      "color": "#64748b",
+      "icon": "ShieldCheck",
+      "id": "mxcknd2e-7l703to"
+    },
+    {
+      "name": "IPVA / Licenciamento",
+      "kind": "fixa",
+      "color": "#64748b",
+      "icon": "FileText",
+      "id": "mxcknd2e-o8h8nyo"
+    },
+    {
+      "name": "Educação",
+      "kind": "fixa",
+      "color": "#a855f7",
+      "icon": "GraduationCap",
+      "id": "mxcknd2e-m1oivaf"
+    },
+    {
+      "name": "Outros Fixos",
+      "kind": "fixa",
+      "color": "#94a3b8",
+      "icon": "MoreHorizontal",
+      "id": "mxcknd2e-zyu8thz"
+    },
+    {
+      "name": "Cartão de Crédito",
+      "kind": "cartao",
+      "color": "#ec4899",
+      "icon": "CreditCard",
+      "id": "mxcknd2e-s6i3djn"
+    },
+    {
+      "name": "Financiamento / Parcelas",
+      "kind": "eventual",
+      "color": "#f43f5e",
+      "icon": "Landmark",
+      "id": "mxcknd2e-c1hwbja"
+    },
+    {
+      "name": "Viagem",
+      "kind": "eventual",
+      "color": "#14b8a6",
+      "icon": "Plane",
+      "id": "mxcknd2e-b1hyfod"
+    },
+    {
+      "name": "Impostos (IR / IPTU)",
+      "kind": "eventual",
+      "color": "#eab308",
+      "icon": "Receipt",
+      "id": "mxcknd2e-zm3ni6u"
+    },
+    {
+      "name": "Imprevistos",
+      "kind": "eventual",
+      "color": "#f97316",
+      "icon": "AlertTriangle",
+      "id": "mxcknd2e-ogpr73i"
+    },
+    {
+      "name": "Outros Eventuais",
+      "kind": "eventual",
+      "color": "#94a3b8",
+      "icon": "Sparkles",
+      "id": "mxcknd2e-31vlqfx"
+    },
+    {
+      "color": "#10b981",
+      "icon": "Wallet",
+      "id": "cat-minha-renda",
+      "kind": "receita",
+      "name": "Minha Renda"
+    },
+    {
+      "color": "#059669",
+      "icon": "Wallet",
+      "id": "cat-renda-conjuge",
+      "kind": "receita",
+      "name": "Renda do Cônjuge"
+    },
+    {
+      "color": "#34d399",
+      "icon": "PlusCircle",
+      "id": "cat-outras-receitas",
+      "kind": "receita",
+      "name": "Outras Receitas"
+    },
+    {
+      "color": "#6366f1",
+      "icon": "Home",
+      "id": "cat-aluguel",
+      "kind": "fixa",
+      "name": "Aluguel"
+    },
+    {
+      "color": "#0ea5e9",
+      "icon": "Droplets",
+      "id": "cat-agua",
+      "kind": "fixa",
+      "name": "Água"
+    },
+    {
+      "color": "#f59e0b",
+      "icon": "Zap",
+      "id": "cat-energia",
+      "kind": "fixa",
+      "name": "Energia"
+    },
+    {
+      "color": "#8b5cf6",
+      "icon": "Phone",
+      "id": "cat-telefone",
+      "kind": "fixa",
+      "name": "Telefone"
+    },
+    {
+      "color": "#06b6d4",
+      "icon": "Wifi",
+      "id": "cat-internet",
+      "kind": "fixa",
+      "name": "Internet"
+    },
+    {
+      "color": "#f97316",
+      "icon": "Car",
+      "id": "cat-transporte",
+      "kind": "fixa",
+      "name": "Transporte"
+    },
+    {
+      "color": "#ef4444",
+      "icon": "Fuel",
+      "id": "cat-combustivel",
+      "kind": "fixa",
+      "name": "Combustível"
+    },
+    {
+      "color": "#64748b",
+      "icon": "ShieldCheck",
+      "id": "cat-seguro",
+      "kind": "fixa",
+      "name": "Seguro"
+    },
+    {
+      "color": "#64748b",
+      "icon": "FileText",
+      "id": "cat-ipva-licenciamento",
+      "kind": "fixa",
+      "name": "IPVA / Licenciamento"
+    },
+    {
+      "color": "#a855f7",
+      "icon": "GraduationCap",
+      "id": "cat-educacao",
+      "kind": "fixa",
+      "name": "Educação"
+    },
+    {
+      "color": "#94a3b8",
+      "icon": "MoreHorizontal",
+      "id": "cat-outros-fixos",
+      "kind": "fixa",
+      "name": "Outros Fixos"
+    },
+    {
+      "color": "#ec4899",
+      "icon": "CreditCard",
+      "id": "cat-cartao-credito",
+      "kind": "cartao",
+      "name": "Cartão de Crédito"
+    },
+    {
+      "color": "#f43f5e",
+      "icon": "Landmark",
+      "id": "cat-financiamento-parcelas",
+      "kind": "eventual",
+      "name": "Financiamento / Parcelas"
+    },
+    {
+      "color": "#14b8a6",
+      "icon": "Plane",
+      "id": "cat-viagem",
+      "kind": "eventual",
+      "name": "Viagem"
+    },
+    {
+      "color": "#eab308",
+      "icon": "Receipt",
+      "id": "cat-impostos",
+      "kind": "eventual",
+      "name": "Impostos (IR / IPTU)"
+    },
+    {
+      "color": "#f97316",
+      "icon": "AlertTriangle",
+      "id": "cat-imprevistos",
+      "kind": "eventual",
+      "name": "Imprevistos"
+    },
+    {
+      "color": "#94a3b8",
+      "icon": "Sparkles",
+      "id": "cat-outros-eventuais",
+      "kind": "eventual",
+      "name": "Outros Eventuais"
+    }
+  ],
+  "transactions": [],
+  "cards": [
+    {
+      "name": "Nubank",
+      "holder": "casal",
+      "limit": 6000,
+      "closingDay": 10,
+      "dueDay": 15,
+      "color": "#a855f7",
+      "id": "mxcl7570-tdhuopi"
+    }
+  ],
+  "goals": [],
+  "planned": [],
+  "householdName": "Nossa Família",
+  "memberNames": {
+    "eu": "Eu",
+    "conjuge": "Cônjuge"
+  },
+  "openingBalance": 0,
+  "createdAt": "2026-12-07T01:08:23.653Z"
+}
