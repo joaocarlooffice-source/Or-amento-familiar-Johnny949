@@ -51,13 +51,6 @@
       "id": "mxcku32f-obolwub"
     },
     {
-      "name": "Transporte",
-      "kind": "fixa",
-      "color": "#f97316",
-      "icon": "Car",
-      "id": "mxcku32f-rd36zqf"
-    },
-    {
       "name": "Combustível",
       "kind": "fixa",
       "color": "#ef4444",
