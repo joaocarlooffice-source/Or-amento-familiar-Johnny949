@@ -8,9 +8,18 @@
     <meta name="description" content="Orçamento Familiar — Gestão financeira mensal para casal: receitas, despesas, cartões, metas e reserva." />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
+    <script>
+      // Aplica a cor de destaque salva antes do React carregar (sem flash).
+      try {
+        document.documentElement.dataset.accent =
+          localStorage.getItem('orcamento-familiar:accent') || 'esmeralda';
+      } catch (e) {
+        document.documentElement.dataset.accent = 'esmeralda';
+      }
+    </script>
     <title>Orçamento Familiar — Gestão Financeira do Casal</title>
-    <script type="module" crossorigin src="./assets/index-DFPu09mE.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-w9eJHiev.css">
+    <script type="module" crossorigin src="./assets/index-B_0vVjph.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-C4CJ8E8C.css">
   </head>
   <body>
     <div id="root"></div>
