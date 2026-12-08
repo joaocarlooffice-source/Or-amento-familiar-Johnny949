@@ -138,22 +138,26 @@ export function applyAccent(id: AccentId): void {
 }
 
 // ── Cor das barras do sistema (theme-color) ───────────────────────────────
-// No PWA instalado, o Android pinta a barra de status e a de navegação com
-// o <meta name="theme-color">. Antes ele era a cor da SUPERFÍCIE do app
-// (#F8FAFC / #09090B) e, antes disso, um verde fixo #059669 — em nenhum dos
-// dois casos seguia a cor de destaque escolhida, e o usuário reportou que
-// o rodapé do app instalado continuava verde.
+// No PWA instalado, as duas barras NÃO seguem a mesma fonte (confirmado
+// pelos prints do usuário em 2026-12-08: topo azul, rodapé verde):
+// - A barra de STATUS (topo) segue o <meta name="theme-color"> da página,
+//   que aqui é a COR DE DESTAQUE escolhida (ACCENTS[].main). Muda ao vivo.
+// - A barra de NAVEGAÇÃO (rodapé, com os botões do Android) segue o
+//   theme_color do manifest.webmanifest, que é ESTÁTICO e só é relido na
+//   instalação. Por isso ela ficou verde: o manifest tinha #10b981.
+// Decisão atual: manifest theme_color = cor de fundo da página no modo
+// claro (#F8FAFC), para a barra de baixo parecer transparente, da cor do
+// fundo. Limitação conhecida: no modo escuro ela continua clara, porque o
+// manifest não muda por modo. Se o usuário passar a usar o escuro, vale
+// revisitar (não há como ter dois theme_color no manifest).
 //
-// Decisão atual: theme-color = COR DE DESTAQUE escolhida (ACCENTS[].main).
-// No modo escuro a cor é escurecida ~35% em direção ao preto, para os
-// ícones do sistema (relógio, bateria, gestos) continuarem legíveis sobre
-// a barra — um destaque puro e saturado no escuro deixaria os ícones
-// brancos/cinza com pouco contraste. As cores semânticas (verde receita,
-// rosa despesa) NÃO mudam: isto aqui é só o cromo do sistema.
+// No modo escuro o <meta> é escurecido ~35% em direção ao preto, para os
+// ícones do sistema continuarem legíveis. As cores semânticas (verde
+// receita, rosa despesa) NÃO mudam: isto aqui é só o cromo do sistema.
 //
-// Atenção: o manifest.webmanifest só é relido na INSTALAÇÃO do PWA. O
-// <meta> muda em tempo real no navegador, mas o app já instalado só pega
-// o theme_color novo do manifest depois de DESINSTALAR e INSTALAR de novo.
+// Atenção: o manifest só é relido na INSTALAÇÃO do PWA. O <meta> muda em
+// tempo real no navegador, mas o app já instalado só pega o theme_color
+// novo do manifest depois de DESINSTALAR e INSTALAR de novo.
 
 /** Escurece um hex (#rrggbb) em `pct` (0..1) em direção ao preto. */
 export function darken(hex: string, pct: number): string {
