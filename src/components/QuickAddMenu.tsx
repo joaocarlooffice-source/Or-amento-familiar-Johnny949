@@ -1,6 +1,21 @@
 // ── Menu do botão "+" (fase 3) ───────────────────────────────────────────
 // Abre subindo acima do "+", com as 4 opções de lançamento rápido.
 // Fecha ao escolher, ao tocar fora ou com Esc.
+//
+// INSTÂNCIA ÚNICA: o AppShell monta este menu UMA só vez, com posição
+// fixa conforme a âncora ('fab' = acima do "+" flutuante no mobile,
+// 'sidebar' = acima do botão "Novo lançamento" no desktop). Antes havia
+// DUAS instâncias montadas ao mesmo tempo (sidebar desktop escondida com
+// `hidden` no mobile + FAB mobile) compartilhando o mesmo estado: a
+// instância escondida mantinha os listeners de mousedown/touchstart
+// ativos e qualquer toque — inclusive num item do menu visível —
+// disparava o onClose dela, fechando o menu e engolindo o clique, de
+// modo que a opção escolhida não abria o formulário. Com uma só
+// instância, esse conflito não existe mais.
+//
+// O clique nos botões que abrem o menu NÃO deve fechá-lo: os botões têm
+// o atributo data-quick-toggle e o listener de "tocar fora" os ignora;
+// o toggle é feito pelo onClick do botão.
 
 import { useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -14,6 +29,10 @@ export type QuickAddChoice =
   | { kind: 'despesa-cartao' };
 
 export type QuickAddPreset = { defaultType?: TxType; defaultCardId?: string };
+
+/** Onde o menu aparece: acima do FAB flutuante (mobile) ou acima do
+ *  botão "Novo lançamento" da sidebar (desktop). */
+export type QuickAddAnchor = 'fab' | 'sidebar';
 
 const OPTIONS: {
   choice: QuickAddChoice;
@@ -52,17 +71,25 @@ const OPTIONS: {
   },
 ];
 
+// Posição fixa do menu por âncora. O FAB fica em bottom-5 (20px) com
+// 56px de altura; o menu sobe 16px acima dele (+ safe-area). No desktop,
+// o botão "Novo lançamento" fica no rodapé da sidebar, acima do botão
+// "Recolher menu" (~32px) + gaps + padding (~12px): o menu sobe ~112px.
+const ANCHOR_CLS: Record<QuickAddAnchor, string> = {
+  fab: 'fixed bottom-[calc(5.75rem+env(safe-area-inset-bottom))] right-4 z-50',
+  sidebar: 'fixed bottom-[112px] left-3 z-50',
+};
+
 export function QuickAddMenu({
   open,
   onClose,
   onSelect,
-  align = 'center',
+  anchor = 'fab',
 }: {
   open: boolean;
   onClose: () => void;
   onSelect: (choice: QuickAddChoice) => void;
-  /** Alinhamento horizontal em relação ao botão "+". */
-  align?: 'center' | 'left';
+  anchor?: QuickAddAnchor;
 }) {
   const ref = useRef<HTMLDivElement>(null);
 
@@ -70,6 +97,11 @@ export function QuickAddMenu({
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as HTMLElement;
+      // O botão que abre o menu (data-quick-toggle) não conta como "fora":
+      // sem isto, o mousedown no botão fecharia o menu antes do onClick
+      // alternar o estado, e o menu nunca fecharia pelo botão.
+      if (target.closest?.('[data-quick-toggle]')) return;
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
     };
     const onKey = (e: KeyboardEvent) => {
@@ -96,13 +128,11 @@ export function QuickAddMenu({
           ref={ref}
           role="menu"
           aria-label="Novo lançamento"
-          initial={{ opacity: 0, y: 16, scale: 0.96, x: align === 'center' ? '-50%' : 0 }}
-          animate={{ opacity: 1, y: 0, scale: 1, x: align === 'center' ? '-50%' : 0 }}
-          exit={{ opacity: 0, y: 12, scale: 0.96, x: align === 'center' ? '-50%' : 0 }}
+          initial={{ opacity: 0, y: 16, scale: 0.96 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 12, scale: 0.96 }}
           transition={{ type: 'spring', stiffness: 480, damping: 34 }}
-          className={`absolute bottom-[calc(100%+10px)] z-50 w-72 origin-bottom rounded-3xl border border-slate-200/80 bg-white p-2 shadow-[0_8px_32px_-8px_rgba(15,23,42,0.25)] dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-black/50 ${
-            align === 'center' ? 'left-1/2' : 'left-0'
-          }`}
+          className={`w-72 origin-bottom rounded-3xl border border-slate-200/80 bg-white p-2 shadow-[0_8px_32px_-8px_rgba(15,23,42,0.25)] dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-black/50 ${ANCHOR_CLS[anchor]}`}
           style={{ transformOrigin: 'bottom center' }}
         >
           <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-zinc-500">

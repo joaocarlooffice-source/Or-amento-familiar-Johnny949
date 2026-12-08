@@ -185,11 +185,11 @@ export function Dashboard() {
       {/* ── Saldo em destaque ───────────────────────────────────
           Saldo atual em destaque no topo + saldo previsto e o resumo
           mensal (receitas / despesas / saldo do mês) limpo. */}
-      <section className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.06),0_8px_24px_-8px_rgba(15,23,42,0.10)] dark:border-zinc-800 dark:bg-[#18181B]">
-        <div className="bg-accent-soft px-5 pt-5 pb-4 sm:px-6">
+      <section className="overflow-hidden rounded-3xl border border-slate-200/80 border-t-[3px] border-t-accent bg-white shadow-[0_1px_3px_rgba(15,23,42,0.06),0_8px_24px_-8px_rgba(15,23,42,0.10)] dark:border-zinc-800 dark:border-t-accent dark:bg-[#18181B]">
+        <div className="bg-accent-softer px-5 pt-5 pb-4 sm:px-6">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">
+              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-accent-deep">
                 <Wallet className="h-3.5 w-3.5" /> Saldo atual
               </p>
               <p className="mt-1 text-3xl font-extrabold tracking-tight text-slate-900 tabular-nums sm:text-4xl dark:text-white">
@@ -347,7 +347,7 @@ export function Dashboard() {
               <span className="mt-2 block">
                 <ProgressBar
                   value={reservaTarget > 0 ? (reserva / reservaTarget) * 100 : 0}
-                  tone="green"
+                  tone="accent"
                 />
               </span>
               <span className="mt-1 block text-[11px] text-slate-400">
@@ -401,6 +401,10 @@ export function Dashboard() {
                         <Cell
                           key={c.categoryId}
                           fill={c.color}
+                          stroke={
+                            selectedCategoryId === c.categoryId ? 'var(--accent)' : 'transparent'
+                          }
+                          strokeWidth={selectedCategoryId === c.categoryId ? 2 : 0}
                           opacity={
                             selectedCategoryId === null || selectedCategoryId === c.categoryId ? 1 : 0.35
                           }
@@ -412,7 +416,7 @@ export function Dashboard() {
                 </ResponsiveContainer>
                 <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
                   <span className="text-xs text-slate-500 dark:text-slate-400">Total gasto</span>
-                  <span className="text-lg font-bold text-slate-900 dark:text-white">
+                  <span className="text-lg font-bold text-accent-deep">
                     <Money value={totalGastoMes} />
                   </span>
                 </div>
@@ -429,7 +433,7 @@ export function Dashboard() {
                         type="button"
                         onClick={() => setSelectedCategoryId((cur) => (cur === c.categoryId ? null : c.categoryId))}
                         className={`block w-full rounded-2xl px-2 py-2 text-left transition hover:bg-slate-50 dark:hover:bg-zinc-800/70 ${
-                          selected ? 'bg-slate-100 ring-1 ring-accent dark:bg-zinc-800' : ''
+                          selected ? 'bg-accent-soft ring-1 ring-accent' : ''
                         }`}
                       >
                         <span className="flex items-center gap-3">
@@ -449,7 +453,7 @@ export function Dashboard() {
                               </span>
                             </span>
                             <span className="mt-1.5 block">
-                              <ProgressBar value={pct} tone="green" />
+                              <ProgressBar value={pct} tone="accent" />
                             </span>
                             <span className="mt-1 block text-right text-[11px] text-slate-400">
                               {Math.round(pct)}% dos gastos do mês
@@ -490,7 +494,7 @@ export function Dashboard() {
                 <Line
                   type="monotone"
                   dataKey="Saldo Acumulado"
-                  stroke="#059669"
+                  stroke="var(--accent)"
                   strokeWidth={2.5}
                   dot={false}
                 />

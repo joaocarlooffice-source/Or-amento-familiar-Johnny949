@@ -1,6 +1,7 @@
 // ── Formulário de lançamento (fase 2) ────────────────────────────────────
-// Layout em linhas limpas: Descrição → Valor grande → Repetição → Data →
-// Efetivada → Categoria/Subcategoria → Conta → Tags → Encargos/Desconto →
+// Layout em linhas limpas: Descrição → Valor grande → Conta única →
+// Compra no cartão (só quando a Conta é um cartão) → Repetição → Data →
+// Efetivada → Categoria/Subcategoria → Tags → Encargos/Desconto →
 // Observações → Salvar e continuar / Ignorar nos totais.
 // - Campos numéricos de contagem (parcelas, repetição, parcela atual) são
 //   STRING com inputMode numeric e só viram número ao salvar (clamp) — o
@@ -12,9 +13,21 @@
 
 import { useMemo, useState, type FormEvent } from 'react';
 import { motion } from 'framer-motion';
-import { Calculator } from 'lucide-react';
+import {
+  Banknote,
+  Calculator,
+  CreditCard,
+  Landmark,
+  PiggyBank,
+  QrCode,
+  Repeat,
+  User,
+  type LucideIcon,
+} from 'lucide-react';
 import { useApp, type NewTransactionInput } from '../../store/AppContext';
 import { formatBRL, formatDateBR, toISODate } from '../../lib/format';
+import { categoryIcon } from '../../lib/icons';
+import { AppSelect, type AppSelectGroup } from '../ui/Select';
 import {
   buildInstallmentPreview,
   clampCount,
@@ -26,6 +39,11 @@ import {
   AmountCalculator,
   loadCalculatorEnabled,
 } from '../ui/AmountCalculator';
+import {
+  contaValueDe,
+  initialContaValue,
+  resolveAccountSelection,
+} from '../../lib/account-resolve';
 import type {
   Owner,
   Transaction,
@@ -41,10 +59,10 @@ const OWNER_OPTIONS: { value: Owner; label: string }[] = [
   { value: 'casal', label: 'Casal' },
 ];
 
-const ACCOUNT_OPTIONS: { value: TxAccount; label: string }[] = [
-  { value: 'dinheiro', label: 'Dinheiro' },
-  { value: 'conta-corrente', label: 'Conta corrente' },
-  { value: 'pix', label: 'Pix' },
+const ACCOUNT_OPTIONS: { value: TxAccount; label: string; icon: LucideIcon }[] = [
+  { value: 'dinheiro', label: 'Dinheiro', icon: Banknote },
+  { value: 'conta-corrente', label: 'Conta corrente', icon: Landmark },
+  { value: 'pix', label: 'Pix', icon: QrCode },
 ];
 
 const TYPE_OPTIONS: { value: TxType; label: string; activeCls: string }[] = [
@@ -186,8 +204,59 @@ export function TransactionForm({
   const [efetivada, setEfetivada] = useState(initial ? initial.status === 'pago' : true);
   const [subcategory, setSubcategory] = useState(initial?.subcategory ?? '');
   const [tagsStr, setTagsStr] = useState((initial?.tags ?? []).join(', '));
-  const [account, setAccount] = useState<TxAccount>(initial?.account ?? 'conta-corrente');
-  const [cardId, setCardId] = useState(initial?.cardId ?? defaultCardId ?? '');
+  // ── Conta única (logo depois do Valor): 'dinheiro' | 'conta-corrente' |
+  // 'pix' | `cartao:<id>`. Novo lançamento: só o preset "Despesa no
+  // cartão" (defaultCardId válido) abre num cartão; o resto abre em Conta
+  // corrente. Edição: mantém a Conta correspondente ao lançamento salvo.
+  const [contaValue, setContaValue] = useState<string>(
+    initial
+      ? contaValueDe(initial)
+      : initialContaValue(defaultCardId, state.cards.map((c) => c.id)),
+  );
+  // Resolução derivada: cartão escolhido → cardId; conta → account.
+  // Na edição, knownCardIds fica omitido para preservar o cardId salvo
+  // mesmo que o cartão tenha sido excluído depois; na criação, um cartão
+  // desconhecido cai para despesa sem cartão (ver account-resolve.ts).
+  const resolvedConta = useMemo(
+    () =>
+      resolveAccountSelection(contaValue, {
+        type,
+        knownCardIds: isEditing ? undefined : state.cards.map((c) => c.id),
+      }),
+    [contaValue, type, state.cards, isEditing],
+  );
+  const account: TxAccount = resolvedConta.account ?? 'conta-corrente';
+  const cardId: string = resolvedConta.cardId ?? '';
+  // Opções do seletor único de Conta, com grupos (Contas / Cartões de
+  // crédito). Na edição, o cartão excluído depois aparece como
+  // "(removido)" para não perder o cardId salvo (ver account-resolve.ts).
+  const contaOptions: AppSelectGroup[] = useMemo(() => {
+    const groups: AppSelectGroup[] = [
+      {
+        label: 'Contas',
+        options: ACCOUNT_OPTIONS.map((o) => {
+          const Icon = o.icon;
+          return { value: o.value, label: o.label, icon: <Icon /> };
+        }),
+      },
+    ];
+    if (type === 'despesa') {
+      const cardOptions = state.cards.map((c) => ({
+        value: `cartao:${c.id}`,
+        label: `Cartão · ${c.name}`,
+        icon: <CreditCard />,
+      }));
+      if (isEditing && cardId !== '' && !state.cards.some((c) => c.id === cardId)) {
+        cardOptions.push({
+          value: `cartao:${cardId}`,
+          label: 'Cartão · (removido)',
+          icon: <CreditCard />,
+        });
+      }
+      groups.push({ label: 'Cartões de crédito', options: cardOptions });
+    }
+    return groups;
+  }, [type, state.cards, isEditing, cardId]);
   // Compra no cartão (só na criação — edição não reparcela).
   const [cardKind, setCardKind] = useState<'credito' | 'debito'>('credito');
   const [valueMode, setValueMode] = useState<'total' | 'parcela'>('total');
@@ -233,6 +302,11 @@ export function TransactionForm({
 
   const changeType = (next: TxType) => {
     setType(next);
+    // Receita nunca vai para cartão de crédito: trocar para receita com
+    // um cartão selecionado volta a Conta para Conta corrente.
+    if (next === 'receita' && contaValue.startsWith('cartao:')) {
+      setContaValue('conta-corrente');
+    }
     if (next === 'transferencia') return;
     const nextList =
       next === 'receita'
@@ -299,6 +373,30 @@ export function TransactionForm({
   const endpointLabel = (ep: TransferEndpoint): string =>
     endpointOptions.find((o) => o.value === ep)?.label ?? ep;
 
+  /** De/Para da transferência, com os mesmos grupos do <select> antigo. */
+  const endpointGroups: AppSelectGroup[] = useMemo(() => {
+    const iconFor = (value: TransferEndpoint) =>
+      value === 'dinheiro' ? (
+        <Banknote />
+      ) : value === 'conta-corrente' ? (
+        <Landmark />
+      ) : value === 'pix' ? (
+        <QrCode />
+      ) : value.startsWith('cartao:') ? (
+        <CreditCard />
+      ) : (
+        <PiggyBank />
+      );
+    return ['Contas', 'Cartões', 'Metas']
+      .map((group) => ({
+        label: group,
+        options: endpointOptions
+          .filter((o) => o.group === group)
+          .map((o) => ({ value: o.value, label: o.label, icon: iconFor(o.value) })),
+      }))
+      .filter((g) => g.options.length > 0);
+  }, [endpointOptions]);
+
   const endpointSelect = (
     id: string,
     label: string,
@@ -309,26 +407,13 @@ export function TransactionForm({
       <label htmlFor={id} className={labelCls}>
         {label}
       </label>
-      <select
+      <AppSelect
         id={id}
+        label={label}
         value={value}
-        onChange={(e) => onChange(e.target.value as TransferEndpoint)}
-        className={inputCls}
-      >
-        {['Contas', 'Cartões', 'Metas'].map((group) => {
-          const opts = endpointOptions.filter((o) => o.group === group);
-          if (opts.length === 0) return null;
-          return (
-            <optgroup key={group} label={group}>
-              {opts.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </optgroup>
-          );
-        })}
-      </select>
+        onChange={(v) => onChange(v as TransferEndpoint)}
+        options={endpointGroups}
+      />
     </div>
   );
 
@@ -616,6 +701,27 @@ export function TransactionForm({
             onOpenCalc={() => setCalcField('amount')}
           />
 
+          {/* Conta única: para qual conta vai / de qual conta sai o dinheiro.
+              Cartão aparece como opção aqui (só na despesa); escolher um
+              cartão mostra a seção "Compra no cartão" abaixo. */}
+          <div>
+            <label htmlFor="tx-conta" className={labelCls}>
+              {type === 'receita' ? 'Para qual conta vai o dinheiro' : 'De qual conta sai o dinheiro'}
+            </label>
+            <AppSelect
+              id="tx-conta"
+              label={type === 'receita' ? 'Para qual conta vai o dinheiro' : 'De qual conta sai o dinheiro'}
+              value={contaValue}
+              onChange={setContaValue}
+              options={contaOptions}
+            />
+            {type === 'despesa' && state.cards.length === 0 && (
+              <p className="mt-1.5 text-xs text-slate-400">
+                Nenhum cartão cadastrado — cadastre um na página de Cartões para parcelar no crédito.
+              </p>
+            )}
+          </div>
+
           {/* Compra no cartão */}
           {isCardPurchase && (
             <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-zinc-800 dark:bg-zinc-800/40">
@@ -788,15 +894,16 @@ export function TransactionForm({
             <div>
               <span className={labelCls}>Repetição</span>
               <div className="flex items-center gap-2">
-                <select
+                <AppSelect
+                  label="Repetição"
                   value={repeatMode}
-                  onChange={(e) => setRepeatMode(e.target.value as 'none' | 'monthly')}
-                  aria-label="Repetição"
-                  className={`${inputCls} flex-1`}
-                >
-                  <option value="none">Não recorrente</option>
-                  <option value="monthly">Repetir mensalmente por N meses</option>
-                </select>
+                  onChange={(v) => setRepeatMode(v as 'none' | 'monthly')}
+                  options={[
+                    { value: 'none', label: 'Não recorrente', icon: <Repeat /> },
+                    { value: 'monthly', label: 'Repetir mensalmente por N meses', icon: <Repeat /> },
+                  ]}
+                  className="flex-1"
+                />
                 {repeatMode === 'monthly' && (
                   <input
                     type="text"
@@ -852,19 +959,17 @@ export function TransactionForm({
                 <label htmlFor="tx-category" className={labelCls}>
                   Categoria
                 </label>
-                <select
+                <AppSelect
                   id="tx-category"
+                  label="Categoria"
                   value={effectiveCategoryId}
-                  onChange={(e) => setCategoryId(e.target.value)}
-                  className={inputCls}
-                >
-                  {visibleCategories.length === 0 && <option value="">Nenhuma categoria</option>}
-                  {visibleCategories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setCategoryId}
+                  placeholder="Nenhuma categoria"
+                  options={visibleCategories.map((c) => {
+                    const Icon = categoryIcon(c.icon);
+                    return { value: c.id, label: c.name, icon: <Icon /> };
+                  })}
+                />
               </div>
               <div>
                 <label htmlFor="tx-subcategory" className={labelCls}>
@@ -884,71 +989,18 @@ export function TransactionForm({
               <label htmlFor="tx-owner" className={labelCls}>
                 Titular
               </label>
-              <select
+              <AppSelect
                 id="tx-owner"
+                label="Titular"
                 value={owner}
-                onChange={(e) => setOwner(e.target.value as Owner)}
-                className={inputCls}
-              >
-                {OWNER_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => setOwner(v as Owner)}
+                options={OWNER_OPTIONS.map((o) => ({
+                  value: o.value,
+                  label: o.label,
+                  icon: <User />,
+                }))}
+              />
             </div>
-          </div>
-
-          {/* Conta + Cartão */}
-          <div className="space-y-4 border-t border-slate-100 pt-5 dark:border-zinc-800">
-            <div>
-              <label htmlFor="tx-account" className={labelCls}>
-                Conta <span className="normal-case text-slate-400">(origem do dinheiro)</span>
-              </label>
-              <select
-                id="tx-account"
-                value={account}
-                onChange={(e) => setAccount(e.target.value as TxAccount)}
-                disabled={!!cleanCardIdForDisplay(cardId, type)}
-                className={`${inputCls} disabled:opacity-50`}
-              >
-                {ACCOUNT_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-              {type === 'despesa' && cardId && (
-                <p className="mt-1.5 text-xs text-slate-500 dark:text-zinc-400">
-                  Com cartão escolhido, a origem passa a ser o cartão.
-                </p>
-              )}
-            </div>
-            {type === 'despesa' && (
-              <div>
-                <label htmlFor="tx-card" className={labelCls}>
-                  Cartão <span className="normal-case text-slate-400">(opcional)</span>
-                </label>
-                <select
-                  id="tx-card"
-                  value={cardId}
-                  onChange={(e) => setCardId(e.target.value)}
-                  className={inputCls}
-                >
-                  <option value="">Sem cartão (débito / dinheiro / Pix)</option>
-                  {state.cards.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-                {state.cards.length === 0 && (
-                  <p className="mt-1.5 text-xs text-slate-400">
-                    Nenhum cartão cadastrado — cadastre um na página de Cartões para parcelar no crédito.
-                  </p>
-                )}
-              </div>
-            )}
           </div>
 
           {/* Tags */}
@@ -1091,9 +1143,4 @@ export function TransactionForm({
       />
     </form>
   );
-}
-
-/** Conta desabilitada quando um cartão está escolhido numa despesa. */
-function cleanCardIdForDisplay(cardId: string, type: TxType): string | undefined {
-  return type === 'despesa' && cardId ? cardId : undefined;
 }

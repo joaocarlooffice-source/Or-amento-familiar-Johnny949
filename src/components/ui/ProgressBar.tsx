@@ -2,6 +2,9 @@ const TONE_STYLES = {
   green: 'bg-emerald-500',
   amber: 'bg-amber-500',
   red: 'bg-rose-500',
+  // Tom de destaque do tema — progresso neutro (reserva, fatia dos gastos).
+  // Os tons semânticos (green/amber/red) continuam para limites e tetos.
+  accent: 'bg-accent',
 } as const;
 
 export function ProgressBar({
@@ -9,7 +12,7 @@ export function ProgressBar({
   tone = 'green',
 }: {
   value: number;
-  tone?: 'green' | 'amber' | 'red';
+  tone?: 'green' | 'amber' | 'red' | 'accent';
 }) {
   const pct = Math.max(0, Math.min(100, value));
   return (

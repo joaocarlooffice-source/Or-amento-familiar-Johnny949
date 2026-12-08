@@ -418,7 +418,7 @@ export function Config() {
                 aria-pressed={themeMode === id}
                 className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                   themeMode === id
-                    ? 'border-accent bg-accent-soft text-accent'
+                    ? 'border-accent-tint bg-accent-soft text-accent-deep'
                     : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800'
                 }`}
               >
@@ -436,7 +436,7 @@ export function Config() {
         </div>
         <div>
           <h3 className="mb-2 text-sm font-semibold text-slate-700 dark:text-zinc-200">Cor de destaque</h3>
-          <div className="grid grid-cols-4 gap-2 sm:grid-cols-7" role="group" aria-label="Cor de destaque">
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6" role="group" aria-label="Cor de destaque">
             {ACCENTS.map((a) => {
               const selected = accent === a.id;
               return (
@@ -448,7 +448,7 @@ export function Config() {
                   title={a.name}
                   className={`flex flex-col items-center gap-1.5 rounded-xl border px-2 py-3 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                     selected
-                      ? 'border-accent bg-accent-soft'
+                      ? 'border-accent-tint bg-accent-soft'
                       : 'border-slate-200 hover:bg-slate-50 dark:border-zinc-700 dark:hover:bg-zinc-800'
                   }`}
                 >
@@ -469,7 +469,8 @@ export function Config() {
             })}
           </div>
           <p className="mt-1.5 text-xs text-slate-500 dark:text-zinc-400">
-            A cor muda botões, menus e destaques. Receitas continuam verdes e despesas rosas.
+            12 cores — a escolhida tinge botões, menus, gráficos e destaques em tons derivados dela. Receitas
+            continuam verdes e despesas rosas.
           </p>
         </div>
         <div className="border-t border-slate-100 pt-4 dark:border-zinc-800">

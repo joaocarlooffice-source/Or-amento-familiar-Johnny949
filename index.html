@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#F8FAFC" />
+    <meta name="theme-color" content="#10b981" />
     <meta name="description" content="Orçamento Familiar — Gestão financeira mensal para casal: receitas, despesas, cartões, metas e reserva." />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
@@ -16,9 +16,13 @@
       } catch (e) {
         document.documentElement.dataset.accent = 'esmeralda';
       }
-      // Barras do sistema (PWA instalado): cor da superfície do app, nunca
-      // o verde fixo antigo — claro #F8FAFC, escuro #09090B. O React mantém
-      // o meta sincronizado quando o modo muda; isto só evita o flash inicial.
+      // Barras do sistema (PWA instalado): cor de DESTAQUE escolhida
+      // (esmeralda #10b981 por padrão), escurecida 35% no modo escuro para
+      // os ícones do sistema ficarem legíveis. O React mantém o meta
+      // sincronizado quando destaque/modo mudam; isto só evita o flash
+      // inicial. Atenção: o manifest só é relido na instalação — o app já
+      // instalado precisa ser desinstalado e instalado de novo para a
+      // barra do sistema pegar a cor nova.
       try {
         var theme = localStorage.getItem('orcamento-familiar:theme');
         var dark =
@@ -26,8 +30,26 @@
           (theme === 'sistema' &&
             window.matchMedia &&
             window.matchMedia('(prefers-color-scheme: dark)').matches);
+        var ACCENT_HEX = {
+          esmeralda: '#10b981',
+          indigo: '#6366f1',
+          violeta: '#8b5cf6',
+          rosa: '#ec4899',
+          ambar: '#d97706',
+          ceu: '#0ea5e9',
+          coral: '#f97316',
+        };
+        var accentId = localStorage.getItem('orcamento-familiar:accent') || 'esmeralda';
+        var hex = ACCENT_HEX[accentId] || '#10b981';
+        if (dark) {
+          var n = parseInt(hex.slice(1), 16);
+          var r = Math.round(((n >> 16) & 0xff) * 0.65);
+          var g = Math.round(((n >> 8) & 0xff) * 0.65);
+          var b = Math.round((n & 0xff) * 0.65);
+          hex = '#' + ((r << 16) | (g << 8) | b).toString(16).padStart(6, '0');
+        }
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute('content', dark ? '#09090B' : '#F8FAFC');
+        if (meta) meta.setAttribute('content', hex);
         if (dark) document.documentElement.classList.add('dark');
       } catch (e) {
         /* segue com o padrão claro */

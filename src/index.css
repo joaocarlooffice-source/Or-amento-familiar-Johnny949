@@ -32,60 +32,121 @@ body {
    A cor é escolhida em Configurações → Tema e cores (ou no botão de paleta
    do topo) e aplicada via data-accent no <html>. As variáveis alimentam as
    classes .bg-accent/.text-accent/etc. abaixo e as cores `accent` do
-   Tailwind. Cores semânticas (receita/pago/despesa/alerta) não usam isto. */
+   Tailwind. Cores semânticas (receita/pago/despesa/alerta) não usam isto.
+
+   Escala tonal (design tokens) — cada cor gera tons derivados, aplicados
+   com critério em vez de um único tom chapado:
+     --accent         principal — botões primários, FAB, toggles ligados
+     --accent-hover   hover dos botões
+     --accent-soft    fundo suave (chips, navegação ativa, destaques)
+     --accent-softer  fundo ainda mais leve (cabeçalhos de cartão)
+     --accent-deep    texto de ênfase e bordas (tom profundo)
+     --accent-text    texto sobre fundo soft
+     --accent-border  borda tingida
+   soft/softer/border são derivados do main com color-mix (12%/6%/35% no
+   claro; 18%/10%/45% no escuro, para o tingimento continuar visível sobre
+   o fundo escuro). deep/text são tons fixos por cor em src/lib/theme.ts
+   (escala Tailwind: 800/700 no claro, 300/400 no escuro). */
 
 :root,
 :root[data-accent='esmeralda'] {
   --accent: #10b981;
   --accent-hover: #059669;
-  --accent-soft: rgb(16 185 129 / 0.12);
+  --accent-deep: #065f46;
   --accent-text: #047857;
 }
 :root[data-accent='indigo'] {
   --accent: #6366f1;
   --accent-hover: #4f46e5;
-  --accent-soft: rgb(99 102 241 / 0.12);
+  --accent-deep: #3730a3;
   --accent-text: #4338ca;
 }
 :root[data-accent='violeta'] {
   --accent: #8b5cf6;
   --accent-hover: #7c3aed;
-  --accent-soft: rgb(139 92 246 / 0.12);
+  --accent-deep: #5b21b6;
   --accent-text: #6d28d9;
 }
 :root[data-accent='rosa'] {
   --accent: #ec4899;
   --accent-hover: #db2777;
-  --accent-soft: rgb(236 72 153 / 0.12);
+  --accent-deep: #9d174d;
   --accent-text: #be185d;
 }
 :root[data-accent='ambar'] {
   --accent: #d97706;
   --accent-hover: #b45309;
-  --accent-soft: rgb(217 119 6 / 0.14);
+  --accent-deep: #78350f;
   --accent-text: #92400e;
 }
 :root[data-accent='ceu'] {
   --accent: #0ea5e9;
   --accent-hover: #0284c7;
-  --accent-soft: rgb(14 165 233 / 0.12);
+  --accent-deep: #075985;
   --accent-text: #0369a1;
 }
 :root[data-accent='coral'] {
   --accent: #f97316;
   --accent-hover: #ea580c;
-  --accent-soft: rgb(249 115 22 / 0.12);
+  --accent-deep: #9a3412;
   --accent-text: #c2410c;
 }
+:root[data-accent='turquesa'] {
+  --accent: #0d9488;
+  --accent-hover: #0f766e;
+  --accent-deep: #115e59;
+  --accent-text: #0f766e;
+}
+:root[data-accent='lima'] {
+  --accent: #65a30d;
+  --accent-hover: #4d7c0f;
+  --accent-deep: #365314;
+  --accent-text: #3f6212;
+}
+:root[data-accent='azul'] {
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --accent-deep: #1e3a8a;
+  --accent-text: #1e40af;
+}
+:root[data-accent='rubi'] {
+  --accent: #e11d48;
+  --accent-hover: #be123c;
+  --accent-deep: #881337;
+  --accent-text: #9f1239;
+}
+:root[data-accent='uva'] {
+  --accent: #9333ea;
+  --accent-hover: #7e22ce;
+  --accent-deep: #581c87;
+  --accent-text: #6b21a8;
+}
 
-/* No modo escuro o texto com a cor de destaque usa o tom claro. */
-html.dark[data-accent='esmeralda'] { --accent-text: #34d399; }
-html.dark[data-accent='indigo'] { --accent-text: #818cf8; }
-html.dark[data-accent='violeta'] { --accent-text: #a78bfa; }
-html.dark[data-accent='rosa'] { --accent-text: #f472b6; }
-html.dark[data-accent='ambar'] { --accent-text: #fbbf24; }
-html.dark[data-accent='ceu'] { --accent-text: #38bdf8; }
-html.dark[data-accent='coral'] { --accent-text: #fb923c; }
+/* Tons derivados — iguais para todas as cores, só mudam com o modo. */
+:root {
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+  --accent-softer: color-mix(in srgb, var(--accent) 6%, transparent);
+  --accent-border: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+html.dark {
+  --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
+  --accent-softer: color-mix(in srgb, var(--accent) 10%, transparent);
+  --accent-border: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+/* No modo escuro o texto com a cor de destaque usa os tons claros. */
+html.dark[data-accent='esmeralda'] { --accent-deep: #6ee7b7; --accent-text: #34d399; }
+html.dark[data-accent='indigo'] { --accent-deep: #a5b4fc; --accent-text: #818cf8; }
+html.dark[data-accent='violeta'] { --accent-deep: #c4b5fd; --accent-text: #a78bfa; }
+html.dark[data-accent='rosa'] { --accent-deep: #f9a8d4; --accent-text: #f472b6; }
+html.dark[data-accent='ambar'] { --accent-deep: #fcd34d; --accent-text: #fbbf24; }
+html.dark[data-accent='ceu'] { --accent-deep: #7dd3fc; --accent-text: #38bdf8; }
+html.dark[data-accent='coral'] { --accent-deep: #fdba74; --accent-text: #fb923c; }
+html.dark[data-accent='turquesa'] { --accent-deep: #5eead4; --accent-text: #2dd4bf; }
+html.dark[data-accent='lima'] { --accent-deep: #bef264; --accent-text: #a3e635; }
+html.dark[data-accent='azul'] { --accent-deep: #93c5fd; --accent-text: #60a5fa; }
+html.dark[data-accent='rubi'] { --accent-deep: #fda4af; --accent-text: #fb7185; }
+html.dark[data-accent='uva'] { --accent-deep: #d8b4fe; --accent-text: #c084fc; }
 
 /* ── Utilitários da cor de destaque ─────────────────────────────────────── */
 @layer utilities {
@@ -93,8 +154,11 @@ html.dark[data-accent='coral'] { --accent-text: #fb923c; }
   .bg-accent-hover { background-color: var(--accent); }
   .bg-accent-hover:hover { background-color: var(--accent-hover); }
   .text-accent { color: var(--accent-text); }
+  .text-accent-deep { color: var(--accent-deep); }
   .bg-accent-soft { background-color: var(--accent-soft); }
+  .bg-accent-softer { background-color: var(--accent-softer); }
   .border-accent { border-color: var(--accent); }
+  .border-accent-tint { border-color: var(--accent-border); }
   .ring-accent { --tw-ring-color: var(--accent); }
   .accent-accent { accent-color: var(--accent); }
   .shadow-accent { box-shadow: 0 10px 20px -6px color-mix(in srgb, var(--accent) 45%, transparent); }

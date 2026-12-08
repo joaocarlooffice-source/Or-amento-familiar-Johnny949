@@ -1,4 +1,5 @@
 import { AppProvider, useApp } from './store/AppContext';
+import type { TxType } from './types';
 import { useGithubSync } from './lib/github-sync-contract';
 import { AppShell } from './components/layout/AppShell';
 import { Modal } from './components/ui/Modal';
@@ -32,6 +33,21 @@ function CurrentPage() {
   }
 }
 
+/**
+ * Título do modal de lançamento rápido, derivado do preset do menu do "+":
+ * com cartão → "Nova compra no cartão"; senão pelo tipo pedido.
+ * Decisão documentada: o título é do preset inicial e NÃO acompanha uma
+ * troca de tipo feita dentro do formulário (o tipo pode mudar no seletor
+ * de Tipo sem que o título mude). Manter o título do preset inicial é
+ * aceitável — o formulário deixa claro o tipo ativo pelo seletor.
+ */
+function quickAddTitle(preset: { defaultType?: TxType; defaultCardId?: string } | null): string {
+  if (preset?.defaultCardId) return 'Nova compra no cartão';
+  if (preset?.defaultType === 'receita') return 'Nova receita';
+  if (preset?.defaultType === 'transferencia') return 'Nova transferência';
+  return 'Nova despesa';
+}
+
 function TransactionModals() {
   const { quickOpen, setQuickOpen, quickPreset, editingTx, setEditingTx } = useApp();
   return (
@@ -39,7 +55,7 @@ function TransactionModals() {
       <Modal
         open={quickOpen}
         onClose={() => setQuickOpen(false)}
-        title="Novo lançamento"
+        title={quickAddTitle(quickPreset)}
       >
         <TransactionForm
           key={`${quickPreset?.defaultType ?? ''}|${quickPreset?.defaultCardId ?? ''}`}

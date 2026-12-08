@@ -2,6 +2,25 @@
 // A cor de destaque tinge a croma do app (logo, navegação, botões, focos).
 // As cores semânticas NÃO mudam: verde = receita/pago, rosa = despesa,
 // âmbar = alerta. A escolha fica só no localStorage de cada aparelho.
+//
+// Escala tonal (design tokens): a cor escolhida gera tons derivados, não
+// um único tom chapado — é o que faz o tema parecer um projeto de design
+// e não só botões pintados:
+//   main    tom principal — botões primários, FAB, toggles ligados
+//   hover   tom do hover dos botões
+//   soft    fundo suave (12% do main no claro, 18% no escuro) — chips,
+//           navegação ativa, destaques; derivado em index.css via color-mix
+//   softer  fundo ainda mais leve (6% no claro, 10% no escuro) — cabeçalhos
+//           de cartão, linhas de total; derivado em index.css via color-mix
+//   deep    tom profundo p/ texto de ênfase e bordas (800/900 no claro,
+//           300 no escuro)
+//   text    texto sobre fundo soft (700/800 no claro, 400 no escuro)
+//   border  borda tingida (35% do main no claro, 45% no escuro); derivado
+//           em index.css via color-mix
+// Regra de derivação dos tons fixos: main/hover seguem a escala Tailwind
+// (500/600; 600/700 nos tons claros como âmbar e lima, para o branco do
+// botão continuar legível); deep = 800 (900 no âmbar/lima/azul/rubi/uva);
+// text = 700 (800 no âmbar/lima); deepDark = 300; textDark = 400.
 
 export type AccentId =
   | 'esmeralda'
@@ -10,7 +29,24 @@ export type AccentId =
   | 'rosa'
   | 'ambar'
   | 'ceu'
-  | 'coral';
+  | 'coral'
+  | 'turquesa'
+  | 'lima'
+  | 'azul'
+  | 'rubi'
+  | 'uva';
+
+/** Tons fixos da escala de um destaque (soft/softer/border são derivados). */
+export interface AccentScale {
+  /** Texto de ênfase / bordas no modo claro (tom profundo, 800/900). */
+  deep: string;
+  /** Texto sobre fundo soft no modo claro (700/800). */
+  text: string;
+  /** Texto de ênfase / bordas no modo escuro (tom claro, 300). */
+  deepDark: string;
+  /** Texto sobre fundo soft no modo escuro (tom claro, 400). */
+  textDark: string;
+}
 
 export interface AccentOption {
   id: AccentId;
@@ -19,16 +55,59 @@ export interface AccentOption {
   main: string;
   /** Tom do hover. */
   hover: string;
+  /** Tons derivados da escala (ver comentário no topo do arquivo). */
+  scale: AccentScale;
 }
 
 export const ACCENTS: AccentOption[] = [
-  { id: 'esmeralda', name: 'Esmeralda', main: '#10b981', hover: '#059669' },
-  { id: 'indigo', name: 'Índigo', main: '#6366f1', hover: '#4f46e5' },
-  { id: 'violeta', name: 'Violeta', main: '#8b5cf6', hover: '#7c3aed' },
-  { id: 'rosa', name: 'Rosa', main: '#ec4899', hover: '#db2777' },
-  { id: 'ambar', name: 'Âmbar', main: '#d97706', hover: '#b45309' },
-  { id: 'ceu', name: 'Céu', main: '#0ea5e9', hover: '#0284c7' },
-  { id: 'coral', name: 'Coral', main: '#f97316', hover: '#ea580c' },
+  {
+    id: 'esmeralda', name: 'Esmeralda', main: '#10b981', hover: '#059669',
+    scale: { deep: '#065f46', text: '#047857', deepDark: '#6ee7b7', textDark: '#34d399' },
+  },
+  {
+    id: 'indigo', name: 'Índigo', main: '#6366f1', hover: '#4f46e5',
+    scale: { deep: '#3730a3', text: '#4338ca', deepDark: '#a5b4fc', textDark: '#818cf8' },
+  },
+  {
+    id: 'violeta', name: 'Violeta', main: '#8b5cf6', hover: '#7c3aed',
+    scale: { deep: '#5b21b6', text: '#6d28d9', deepDark: '#c4b5fd', textDark: '#a78bfa' },
+  },
+  {
+    id: 'rosa', name: 'Rosa', main: '#ec4899', hover: '#db2777',
+    scale: { deep: '#9d174d', text: '#be185d', deepDark: '#f9a8d4', textDark: '#f472b6' },
+  },
+  {
+    id: 'ambar', name: 'Âmbar', main: '#d97706', hover: '#b45309',
+    scale: { deep: '#78350f', text: '#92400e', deepDark: '#fcd34d', textDark: '#fbbf24' },
+  },
+  {
+    id: 'ceu', name: 'Céu', main: '#0ea5e9', hover: '#0284c7',
+    scale: { deep: '#075985', text: '#0369a1', deepDark: '#7dd3fc', textDark: '#38bdf8' },
+  },
+  {
+    id: 'coral', name: 'Coral', main: '#f97316', hover: '#ea580c',
+    scale: { deep: '#9a3412', text: '#c2410c', deepDark: '#fdba74', textDark: '#fb923c' },
+  },
+  {
+    id: 'turquesa', name: 'Turquesa', main: '#0d9488', hover: '#0f766e',
+    scale: { deep: '#115e59', text: '#0f766e', deepDark: '#5eead4', textDark: '#2dd4bf' },
+  },
+  {
+    id: 'lima', name: 'Lima', main: '#65a30d', hover: '#4d7c0f',
+    scale: { deep: '#365314', text: '#3f6212', deepDark: '#bef264', textDark: '#a3e635' },
+  },
+  {
+    id: 'azul', name: 'Azul', main: '#2563eb', hover: '#1d4ed8',
+    scale: { deep: '#1e3a8a', text: '#1e40af', deepDark: '#93c5fd', textDark: '#60a5fa' },
+  },
+  {
+    id: 'rubi', name: 'Rubi', main: '#e11d48', hover: '#be123c',
+    scale: { deep: '#881337', text: '#9f1239', deepDark: '#fda4af', textDark: '#fb7185' },
+  },
+  {
+    id: 'uva', name: 'Uva', main: '#9333ea', hover: '#7e22ce',
+    scale: { deep: '#581c87', text: '#6b21a8', deepDark: '#d8b4fe', textDark: '#c084fc' },
+  },
 ];
 
 export const ACCENT_KEY = 'orcamento-familiar:accent';
@@ -60,20 +139,41 @@ export function applyAccent(id: AccentId): void {
 
 // ── Cor das barras do sistema (theme-color) ───────────────────────────────
 // No PWA instalado, o Android pinta a barra de status e a de navegação com
-// o <meta name="theme-color">. Antes ele era fixo em #059669 (verde do
-// esmeralda) e NÃO seguia nem o destaque escolhido nem o modo claro/escuro.
-// Escolha: a cor é a da SUPERFÍCIE do app, não a do destaque — claro:
-// #F8FAFC (fundo claro), escuro: #09090B (fundo escuro). Assim as barras
-// somem no fundo do app e os ícones do sistema (que o Android adapta pela
-// luminância) ficam sempre legíveis, qualquer que seja o destaque. A cor
-// de destaque continua aparecendo no header, nos botões e na navegação.
+// o <meta name="theme-color">. Antes ele era a cor da SUPERFÍCIE do app
+// (#F8FAFC / #09090B) e, antes disso, um verde fixo #059669 — em nenhum dos
+// dois casos seguia a cor de destaque escolhida, e o usuário reportou que
+// o rodapé do app instalado continuava verde.
+//
+// Decisão atual: theme-color = COR DE DESTAQUE escolhida (ACCENTS[].main).
+// No modo escuro a cor é escurecida ~35% em direção ao preto, para os
+// ícones do sistema (relógio, bateria, gestos) continuarem legíveis sobre
+// a barra — um destaque puro e saturado no escuro deixaria os ícones
+// brancos/cinza com pouco contraste. As cores semânticas (verde receita,
+// rosa despesa) NÃO mudam: isto aqui é só o cromo do sistema.
+//
+// Atenção: o manifest.webmanifest só é relido na INSTALAÇÃO do PWA. O
+// <meta> muda em tempo real no navegador, mas o app já instalado só pega
+// o theme_color novo do manifest depois de DESINSTALAR e INSTALAR de novo.
 
-export const THEME_COLOR_LIGHT = '#F8FAFC';
-export const THEME_COLOR_DARK = '#09090B';
+/** Escurece um hex (#rrggbb) em `pct` (0..1) em direção ao preto. */
+export function darken(hex: string, pct: number): string {
+  const p = Math.min(1, Math.max(0, pct));
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  const r = Math.round(((n >> 16) & 0xff) * (1 - p));
+  const g = Math.round(((n >> 8) & 0xff) * (1 - p));
+  const b = Math.round((n & 0xff) * (1 - p));
+  return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')}`;
+}
 
-/** Sincroniza o <meta name="theme-color"> com o modo claro/escuro atual. */
-export function applyThemeColor(dark: boolean): void {
-  const color = dark ? THEME_COLOR_DARK : THEME_COLOR_LIGHT;
+/** Cor da barra do sistema para um destaque e um modo. */
+export function themeColorFor(accent: AccentId, dark: boolean): string {
+  const main = ACCENTS.find((a) => a.id === accent)?.main ?? ACCENTS[0].main;
+  return dark ? darken(main, 0.35) : main;
+}
+
+function setThemeColorMeta(color: string): void {
   try {
     let meta = document.querySelector('meta[name="theme-color"]');
     if (!meta) {
@@ -85,4 +185,23 @@ export function applyThemeColor(dark: boolean): void {
   } catch {
     // sem acesso ao DOM — nada a sincronizar
   }
+}
+
+// Último destaque conhecido: o AppContext chama applyThemeColor(dark) sem
+// dizer o destaque (não podemos mexer nele), então guardamos aqui o
+// destaque da última sincronização feita pelo AppShell.
+let lastAccent: AccentId = DEFAULT_ACCENT;
+
+/** Sincroniza o <meta name="theme-color"> com destaque + modo atuais. */
+export function syncThemeColor(accent: AccentId, dark: boolean): void {
+  lastAccent = accent;
+  setThemeColorMeta(themeColorFor(accent, dark));
+}
+
+/**
+ * Compat: AppContext chama applyThemeColor(dark) quando o modo muda.
+ * Sem destaque informado, usa o último destaque sincronizado.
+ */
+export function applyThemeColor(dark: boolean, accent: AccentId = lastAccent): void {
+  syncThemeColor(accent, dark);
 }
