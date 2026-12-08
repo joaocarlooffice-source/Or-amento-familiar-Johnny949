@@ -1017,6 +1017,12 @@
       "year": 2027,
       "month": 2,
       "amount": 906
+    },
+    {
+      "categoryId": "cat-financiamento-parcelas",
+      "year": 2027,
+      "month": 3,
+      "amount": 906
     }
   ],
   "householdName": "Nossa Família",
