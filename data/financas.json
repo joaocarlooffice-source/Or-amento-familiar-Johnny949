@@ -855,6 +855,18 @@
       "year": 2027,
       "month": 3,
       "amount": 108
+    },
+    {
+      "categoryId": "mxcku32f-lveyu24",
+      "year": 2027,
+      "month": 1,
+      "amount": 450
+    },
+    {
+      "categoryId": "mxcku32f-lveyu24",
+      "year": 2027,
+      "month": 2,
+      "amount": 450
     }
   ],
   "householdName": "Nossa Família",
