@@ -22,6 +22,7 @@ import { useApp } from '../../store/AppContext';
 import { useGithubSync } from '../../lib/github-sync-contract';
 import { ACCENTS } from '../../lib/theme';
 import { SyncStatusPill } from '../SyncStatusPill';
+import { QuickAddMenu, type QuickAddChoice } from '../QuickAddMenu';
 import type { PageKey } from '../../types';
 
 interface NavItem {
@@ -43,12 +44,24 @@ const NAV_ITEMS: NavItem[] = [
 const MOBILE_NAV = NAV_ITEMS.slice(0, 5);
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { state, page, setPage, privacy, togglePrivacy, dark, toggleDark, setQuickOpen, accent, setAccent } =
+  const { state, page, setPage, privacy, togglePrivacy, dark, toggleDark, openQuickAdd, accent, setAccent } =
     useApp();
   const { syncStatus, syncNow } = useGithubSync();
   const [collapsed, setCollapsed] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [quickMenuOpen, setQuickMenuOpen] = useState(false);
   const paletteRef = useRef<HTMLDivElement>(null);
+
+  // Menu do "+": cada opção abre o formulário já no modo certo.
+  // Despesa no cartão usa o primeiro cartão; sem cartão, abre em
+  // despesa e o formulário mostra o aviso que já existe nele.
+  const handleQuickChoice = (choice: QuickAddChoice) => {
+    setQuickMenuOpen(false);
+    if (choice.kind === 'receita') openQuickAdd({ defaultType: 'receita' });
+    else if (choice.kind === 'despesa') openQuickAdd({ defaultType: 'despesa' });
+    else if (choice.kind === 'transferencia') openQuickAdd({ defaultType: 'transferencia' });
+    else openQuickAdd({ defaultType: 'despesa', defaultCardId: state.cards[0]?.id });
+  };
 
   // Fecha o seletor de cor ao clicar fora ou apertar Esc.
   useEffect(() => {
@@ -113,18 +126,26 @@ export function AppShell({ children }: { children: ReactNode }) {
             ))}
           </nav>
 
-          <div className="space-y-2 p-3">
+          <div className="relative space-y-2 p-3">
             <button
               type="button"
-              onClick={() => setQuickOpen(true)}
+              onClick={() => setQuickMenuOpen((o) => !o)}
+              aria-label="Novo lançamento"
+              aria-expanded={quickMenuOpen}
               title={collapsed ? 'Novo lançamento' : undefined}
               className={`flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-950 ${
                 collapsed ? 'px-0' : ''
               }`}
             >
-              <Plus className="h-5 w-5 shrink-0" />
+              <Plus className={`h-5 w-5 shrink-0 transition-transform duration-200 ${quickMenuOpen ? 'rotate-45' : ''}`} />
               {!collapsed && <span>Novo lançamento</span>}
             </button>
+            <QuickAddMenu
+              open={quickMenuOpen}
+              onClose={() => setQuickMenuOpen(false)}
+              onSelect={handleQuickChoice}
+              align="left"
+            />
             <button
               type="button"
               onClick={() => setCollapsed((c) => !c)}
@@ -274,15 +295,22 @@ export function AppShell({ children }: { children: ReactNode }) {
           ))}
 
           {/* Botão central "+" flutuante */}
-          <div className="flex justify-center">
+          <div className="relative flex justify-center">
             <button
               type="button"
-              onClick={() => setQuickOpen(true)}
+              onClick={() => setQuickMenuOpen((o) => !o)}
               aria-label="Novo lançamento"
-              className="flex h-12 w-12 -translate-y-4 items-center justify-center rounded-full bg-accent text-white shadow-lg shadow-accent ring-4 ring-[#F8FAFC] transition hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 dark:ring-[#09090B]"
+              aria-expanded={quickMenuOpen}
+              className="flex h-12 w-12 -translate-y-4 items-center justify-center rounded-full bg-accent text-white shadow-lg shadow-accent ring-4 ring-[#F8FAFC] transition hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 active:scale-95 dark:ring-[#09090B]"
             >
-              <Plus className="h-6 w-6" strokeWidth={2.5} />
+              <Plus className={`h-6 w-6 transition-transform duration-200 ${quickMenuOpen ? 'rotate-45' : ''}`} strokeWidth={2.5} />
             </button>
+            <QuickAddMenu
+              open={quickMenuOpen}
+              onClose={() => setQuickMenuOpen(false)}
+              onSelect={handleQuickChoice}
+              align="center"
+            />
           </div>
 
           {MOBILE_NAV.slice(2).map(({ key, label, icon: Icon }) => (

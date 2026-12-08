@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
-import type { AppState, Card, Category, Goal, PlannedCell, Transaction } from '../types';
+import type { AppState, Card, Category, Goal, PlannedCell, Transaction, TxType } from '../types';
 import { loadState, saveState } from '../lib/storage';
 import { mergeStates } from '../lib/share';
 import {
@@ -22,7 +22,7 @@ import {
   type SyncStatus,
 } from '../lib/github-sync';
 import { addMonthsISO, uid } from '../lib/format';
-import { applyAccent, loadAccent, type AccentId } from '../lib/theme';
+import { applyAccent, applyThemeColor, loadAccent, type AccentId } from '../lib/theme';
 
 export type ThemeMode = 'claro' | 'escuro' | 'sistema';
 
@@ -42,6 +42,7 @@ function loadThemeMode(): ThemeMode {
 export type NewTransactionInput = Omit<Transaction, 'id' | 'createdAt' | 'updatedAt'> & {
   installments?: number; // >1: gera N parcelas mensais
   repeatMonths?: number; // recorrência: repete nos próximos N meses (inclui o mês atual)
+  firstInstallment?: number; // parcela atual (2..N): gera só de firstInstallment até N
 };
 
 type Action =
@@ -65,23 +66,89 @@ type Action =
   | { type: 'MERGE_STATE'; state: AppState }
   | { type: 'RESET_ALL' };
 
-function reducer(state: AppState, action: Action): AppState {
+/** Extrai o id da meta de um endpoint 'meta:<goalId>' (ou null). */
+function goalIdOf(endpoint: string | undefined): string | null {
+  if (!endpoint || !endpoint.startsWith('meta:')) return null;
+  const id = endpoint.slice('meta:'.length);
+  return id === '' ? null : id;
+}
+
+/**
+ * Aplica os movimentos de meta de uma transferência: soma ao goal de
+ * destino e subtrai do goal de origem (sem deixar negativo — mesmo
+ * limite do GOAL_MOVE). Endpoints que não são meta não mexem em nada.
+ */
+function applyTransferGoals(
+  goals: Goal[],
+  transferFrom: string | undefined,
+  transferTo: string | undefined,
+  amount: number,
+): Goal[] {
+  const fromId = goalIdOf(transferFrom);
+  const toId = goalIdOf(transferTo);
+  if (!fromId && !toId) return goals;
+  return goals.map((g) => {
+    let current = g.current;
+    if (toId === g.id) current += amount;
+    if (fromId === g.id) current = Math.max(0, current - amount);
+    return current === g.current ? g : { ...g, current };
+  });
+}
+
+/**
+ * Inverso de applyTransferGoals: soma de volta o que foi subtraído da
+ * origem e subtrai o que foi somado ao destino (sem negativar).
+ */
+function revertTransferGoals(
+  goals: Goal[],
+  transferFrom: string | undefined,
+  transferTo: string | undefined,
+  amount: number,
+): Goal[] {
+  const fromId = goalIdOf(transferFrom);
+  const toId = goalIdOf(transferTo);
+  if (!fromId && !toId) return goals;
+  return goals.map((g) => {
+    let current = g.current;
+    if (fromId === g.id) current += amount;
+    if (toId === g.id) current = Math.max(0, current - amount);
+    return current === g.current ? g : { ...g, current };
+  });
+}
+
+export function reducer(state: AppState, action: Action): AppState {
   const now = new Date().toISOString();
   switch (action.type) {
     case 'ADD_TX': {
-      const { installments, repeatMonths, ...base } = action.tx;
+      const { installments, repeatMonths, firstInstallment, ...base } = action.tx;
+      // Transferência: UM único lançamento — parcelas e repetições ignoradas.
+      if (base.type === 'transferencia') {
+        const tx: Transaction = { ...base, id: uid(), createdAt: now, updatedAt: now };
+        return {
+          ...state,
+          transactions: [...state.transactions, tx],
+          goals: applyTransferGoals(state.goals, base.transferFrom, base.transferTo, base.amount),
+        };
+      }
       const txs: Transaction[] = [];
       const n = installments && installments > 1 ? installments : repeatMonths && repeatMonths > 1 ? repeatMonths : 1;
       const groupId = n > 1 ? uid() : undefined;
-      for (let i = 0; i < n; i++) {
-        const date = addMonthsISO(base.date, i);
+      // Parcela inicial: quando informada (2..N), gera só de first até N.
+      // A data informada é a da parcela atual, então as datas avançam
+      // mensalmente a partir dela. Valor fora de 1..N (ou ausente) vira 1.
+      const first =
+        installments && installments > 1 && firstInstallment && firstInstallment >= 1 && firstInstallment <= n
+          ? Math.floor(firstInstallment)
+          : 1;
+      for (let i = first; i <= n; i++) {
+        const date = addMonthsISO(base.date, i - first);
         txs.push({
           ...base,
           id: uid(),
           date,
-          description: n > 1 ? `${base.description} (${i + 1}/${n})` : base.description,
+          description: n > 1 ? `${base.description} (${i}/${n})` : base.description,
           recurring: n > 1
-            ? { frequency: 'mensal', installmentsTotal: installments && installments > 1 ? installments : undefined, installmentNumber: i + 1, groupId }
+            ? { frequency: 'mensal', installmentsTotal: installments && installments > 1 ? installments : undefined, installmentNumber: i, groupId }
             : base.recurring,
           createdAt: now,
           updatedAt: now,
@@ -90,9 +157,25 @@ function reducer(state: AppState, action: Action): AppState {
       return { ...state, transactions: [...state.transactions, ...txs] };
     }
     case 'UPDATE_TX':
+      // Limitação conhecida: editar uma transferência NÃO reverte nem
+      // reaplica os movimentos de meta (valor, origem ou destino). O
+      // saldo da meta só muda na criação (ADD_TX) e na exclusão
+      // (DELETE_TX) da transferência.
       return { ...state, transactions: state.transactions.map((t) => (t.id === action.tx.id ? { ...action.tx, updatedAt: now } : t)) };
-    case 'DELETE_TX':
-      return { ...state, transactions: state.transactions.filter((t) => t.id !== action.id) };
+    case 'DELETE_TX': {
+      const tx = state.transactions.find((t) => t.id === action.id);
+      const transactions = state.transactions.filter((t) => t.id !== action.id);
+      if (!tx || tx.type !== 'transferencia') return { ...state, transactions };
+      // Reverte os movimentos de meta da transferência excluída.
+      // Limitação: se na criação a meta de origem tinha menos que o
+      // valor, a subtração foi limitada em 0 e aqui o valor integral
+      // volta para a origem.
+      return {
+        ...state,
+        transactions,
+        goals: revertTransferGoals(state.goals, tx.transferFrom, tx.transferTo, tx.amount),
+      };
+    }
     case 'ADD_CARD':
       return { ...state, cards: [...state.cards, { ...action.card, id: uid() }] };
     case 'UPDATE_CARD':
@@ -174,6 +257,10 @@ interface AppContextValue {
   // modal de lançamento rápido
   quickOpen: boolean;
   setQuickOpen: (v: boolean) => void;
+  /** Modo com que o formulário rápido abre (menu do "+"); null = padrão. */
+  quickPreset: { defaultType?: TxType; defaultCardId?: string } | null;
+  /** Abre o formulário rápido já no modo certo (menu do "+"). */
+  openQuickAdd: (preset?: { defaultType?: TxType; defaultCardId?: string }) => void;
   editingTx: Transaction | null;
   setEditingTx: (t: Transaction | null) => void;
   // sincronização via GitHub (data/financas.json)
@@ -216,8 +303,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const dark = themeMode === 'escuro' || (themeMode === 'sistema' && systemDark);
   const [accent, setAccentState] = useState<AccentId>(loadAccent);
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
-  const [quickOpen, setQuickOpen] = useState(false);
+  const [quickOpen, setQuickOpenState] = useState(false);
+  const [quickPreset, setQuickPreset] = useState<{ defaultType?: TxType; defaultCardId?: string } | null>(null);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+
+  // Fechar o formulário rápido limpa o preset do menu do "+".
+  const setQuickOpen = useCallback((v: boolean) => {
+    if (!v) setQuickPreset(null);
+    setQuickOpenState(v);
+  }, []);
+  // Menu do "+": abre o formulário já no modo certo.
+  const openQuickAdd = useCallback((preset?: { defaultType?: TxType; defaultCardId?: string }) => {
+    setQuickPreset(preset ?? null);
+    setQuickOpenState(true);
+  }, []);
 
   // ── Sincronização via GitHub ──────────────────────────────────────────
   const [syncStatus, setSyncStatus] = useState<SyncStatus>(() => (loadGithubConfig() ? 'salvando' : 'nao-conectado'));
@@ -265,6 +364,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
+    // Barras do sistema (PWA): seguem o modo claro/escuro, não o verde fixo.
+    applyThemeColor(dark);
     try { localStorage.setItem('orcamento-familiar:theme', themeMode); } catch { /* noop */ }
   }, [dark, themeMode]);
 
@@ -621,12 +722,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     themeMode, setThemeMode,
     accent, setAccent,
     toast, toasts, dismissToast: (id) => setToasts((prev) => prev.filter((x) => x.id !== id)),
-    quickOpen, setQuickOpen, editingTx, setEditingTx,
+    quickOpen, setQuickOpen, quickPreset, openQuickAdd, editingTx, setEditingTx,
     syncStatus, syncError, githubConfig, githubRepoPrivate,
     syncNow, saveGithubConfig, clearGithubConfig,
     conflict, resolveConflict,
     dismissGithubSetup, showGithubSetup, setShowGithubSetup,
-  }), [state, page, privacy, dark, toggleDark, themeMode, setThemeMode, accent, setAccent, toast, toasts, quickOpen, editingTx,
+  }), [state, page, privacy, dark, toggleDark, themeMode, setThemeMode, accent, setAccent, toast, toasts, quickOpen, setQuickOpen, quickPreset, openQuickAdd, editingTx,
     syncStatus, syncError, githubConfig, githubRepoPrivate,
     syncNow, saveGithubConfig, clearGithubConfig, conflict, resolveConflict,
     dismissGithubSetup, showGithubSetup]);
@@ -642,20 +743,22 @@ export function useApp(): AppContextValue {
 
 // ── Exportação CSV ────────────────────────────────────────────────────────
 export function transactionsToCSV(state: AppState): string {
-  const header = 'Data;Descrição;Tipo;Categoria;Titular;Status;Valor (R$);Cartão\n';
+  const header = 'Data;Descrição;Tipo;Categoria;Titular;Status;Valor (R$);Cartão;Tags\n';
   const catName = (id: string) => state.categories.find((c) => c.id === id)?.name ?? '';
   const cardName = (id?: string) => (id ? state.cards.find((c) => c.id === id)?.name ?? '' : '');
+  const typeLabel = (t: Transaction) => (t.type === 'receita' ? 'Receita' : t.type === 'transferencia' ? 'Transferência' : 'Despesa');
   const rows = [...state.transactions]
     .sort((a, b) => a.date.localeCompare(b.date))
     .map((t) => [
       t.date.split('-').reverse().join('/'),
       `"${t.description.replace(/"/g, '""')}"`,
-      t.type === 'receita' ? 'Receita' : 'Despesa',
+      typeLabel(t),
       catName(t.categoryId),
       t.owner,
       t.status,
       t.amount.toFixed(2).replace('.', ','),
       cardName(t.cardId),
+      `"${(t.tags ?? []).join(', ').replace(/"/g, '""')}"`,
     ].join(';'));
   return header + rows.join('\n');
 }

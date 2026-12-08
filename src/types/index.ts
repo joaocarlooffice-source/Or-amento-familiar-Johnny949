@@ -1,9 +1,20 @@
 // ── Tipos do domínio: Orçamento Familiar ────────────────────────────────
 
 export type Owner = 'eu' | 'conjuge' | 'casal';
-export type TxType = 'receita' | 'despesa';
+export type TxType = 'receita' | 'despesa' | 'transferencia';
 export type CategoryKind = 'receita' | 'fixa' | 'cartao' | 'eventual';
 export type TxStatus = 'pago' | 'pendente' | 'atrasado';
+
+/** Conta/origem de uma transferência: dinheiro, conta, Pix, cartão ou meta. */
+export type TransferEndpoint =
+  | 'dinheiro'
+  | 'conta-corrente'
+  | 'pix'
+  | `cartao:${string}`
+  | `meta:${string}`;
+
+/** Conta onde o lançamento foi feito (dinheiro, conta-corrente ou Pix). */
+export type TxAccount = 'dinheiro' | 'conta-corrente' | 'pix';
 
 export interface Category {
   id: string;
@@ -35,6 +46,15 @@ export interface Transaction {
   cardId?: string;
   goalId?: string;
   notes?: string;
+  // ── Campos novos (fase 1) — todos opcionais; dados antigos não os têm ──
+  subcategory?: string; // subcategoria livre dentro da categoria
+  tags?: string[]; // etiquetas livres (ex.: 'mercado', 'filhos')
+  charges?: number; // acréscimos/juros (R$)
+  discount?: number; // desconto obtido (R$)
+  ignored?: boolean; // true: não entra em nenhum total (só fica na lista)
+  account?: TxAccount; // conta de origem/destino do lançamento
+  transferFrom?: TransferEndpoint; // origem (só type 'transferencia')
+  transferTo?: TransferEndpoint; // destino (só type 'transferencia')
   createdAt: string;
   updatedAt: string;
 }

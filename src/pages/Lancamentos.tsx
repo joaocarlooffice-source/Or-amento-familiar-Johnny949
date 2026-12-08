@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, Pencil, Plus, Receipt, Search, Trash2 } from 'lucide-react';
+import { ArrowLeftRight, Check, Pencil, Plus, Receipt, Search, Trash2 } from 'lucide-react';
 import { useApp } from '../store/AppContext';
 import { formatDateBR, toISODate } from '../lib/format';
 import { monthTransactions } from '../lib/calc';
+import { endpointLabel } from '../lib/invoice';
 import { categoryIcon } from '../lib/icons';
 import { OWNER_LABELS } from '../data/seed-categories';
 import type { Owner, Transaction, TxStatus } from '../types';
@@ -46,7 +47,12 @@ export function Lancamentos() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return monthTransactions(state, year, month)
-      .filter((t) => (q ? t.description.toLowerCase().includes(q) : true))
+      .filter((t) =>
+        q
+          ? t.description.toLowerCase().includes(q) ||
+            (t.tags ?? []).some((tag) => tag.toLowerCase().includes(q))
+          : true,
+      )
       .filter((t) => (owner === 'all' ? true : t.owner === owner))
       .filter((t) => (categoryId === 'all' ? true : t.categoryId === categoryId))
       .filter((t) => (status === 'all' ? true : t.status === status))
@@ -63,8 +69,8 @@ export function Lancamentos() {
     return [...map.entries()].sort((a, b) => b[0].localeCompare(a[0]));
   }, [filtered]);
 
-  const totalReceitas = filtered.filter((t) => t.type === 'receita').reduce((s, t) => s + t.amount, 0);
-  const totalDespesas = filtered.filter((t) => t.type === 'despesa').reduce((s, t) => s + t.amount, 0);
+  const totalReceitas = filtered.filter((t) => t.type === 'receita' && !t.ignored).reduce((s, t) => s + t.amount, 0);
+  const totalDespesas = filtered.filter((t) => t.type === 'despesa' && !t.ignored).reduce((s, t) => s + t.amount, 0);
 
   const handleDelete = (tx: Transaction) => {
     if (!window.confirm(`Excluir o lançamento "${tx.description}"?`)) return;
@@ -187,6 +193,11 @@ export function Lancamentos() {
                 const cat = catById.get(tx.categoryId);
                 const Icon = categoryIcon(cat?.icon ?? 'Tag');
                 const overdue = tx.status !== 'pago' ? daysOverdue(tx.date) : 0;
+                // Transferência: exibição neutra — sem + nem −, com selo.
+                const isTransfer = tx.type === 'transferencia';
+                const transferLabel = isTransfer
+                  ? `${endpointLabel(state, tx.transferFrom)} → ${endpointLabel(state, tx.transferTo)}`
+                  : null;
                 return (
                   <motion.li
                     key={tx.id}
@@ -194,19 +205,35 @@ export function Lancamentos() {
                     animate={{ opacity: 1 }}
                     className="flex flex-wrap items-center gap-3 px-4 py-3"
                   >
-                    <span
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
-                      style={{ backgroundColor: cat?.color ?? '#94a3b8' }}
-                      aria-hidden
-                    >
-                      <Icon className="h-5 w-5" />
-                    </span>
+                    {isTransfer ? (
+                      <span
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-500 dark:bg-zinc-800 dark:text-zinc-400"
+                        aria-hidden
+                      >
+                        <ArrowLeftRight className="h-5 w-5" />
+                      </span>
+                    ) : (
+                      <span
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
+                        style={{ backgroundColor: cat?.color ?? '#94a3b8' }}
+                        aria-hidden
+                      >
+                        <Icon className="h-5 w-5" />
+                      </span>
+                    )}
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold text-slate-800 dark:text-zinc-100">
-                        {tx.description}
+                        {transferLabel ?? tx.description}
                       </p>
                       <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-zinc-400">
-                        <span>{cat?.name ?? 'Sem categoria'}</span>
+                        {isTransfer ? (
+                          <span>Transferência</span>
+                        ) : (
+                          <span>
+                            {cat?.name ?? 'Sem categoria'}
+                            {tx.subcategory ? ` · ${tx.subcategory}` : ''}
+                          </span>
+                        )}
                         <span aria-hidden>·</span>
                         <span>{formatDateBR(tx.date)}</span>
                         {tx.recurring?.installmentsTotal && (
@@ -228,17 +255,41 @@ export function Lancamentos() {
                           Vence hoje
                         </p>
                       )}
+                      {((tx.tags && tx.tags.length > 0) || tx.ignored) && (
+                        <p className="mt-1.5 flex flex-wrap items-center gap-1">
+                          {(tx.tags ?? []).map((tag) => (
+                            <span
+                              key={tag}
+                              className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500 dark:bg-zinc-800 dark:text-zinc-400"
+                            >
+                              #{tag}
+                            </span>
+                          ))}
+                          {tx.ignored && (
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-500 dark:bg-zinc-800 dark:text-zinc-400">
+                              Ignorado nos totais
+                            </span>
+                          )}
+                        </p>
+                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
+                      {isTransfer && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600 ring-1 ring-inset ring-slate-500/20 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-500/20">
+                          <ArrowLeftRight className="h-3 w-3" /> Transferência
+                        </span>
+                      )}
                       <OwnerBadge owner={tx.owner} />
                       <StatusBadge status={tx.status} />
                     </div>
                     <Money
-                      value={tx.type === 'receita' ? tx.amount : -tx.amount}
-                      className={`w-28 text-right text-sm font-bold ${
-                        tx.type === 'receita'
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-rose-500 dark:text-rose-400'
+                      value={isTransfer ? tx.amount : tx.type === 'receita' ? tx.amount : -tx.amount}
+                      className={`w-28 text-right text-sm font-bold tabular-nums ${
+                        isTransfer
+                          ? 'text-slate-700 dark:text-zinc-200'
+                          : tx.type === 'receita'
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-rose-500 dark:text-rose-400'
                       }`}
                     />
                     <div className="flex items-center gap-1">

@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#059669" />
+    <meta name="theme-color" content="#F8FAFC" />
     <meta name="description" content="Orçamento Familiar — Gestão financeira mensal para casal: receitas, despesas, cartões, metas e reserva." />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
@@ -15,6 +15,22 @@
           localStorage.getItem('orcamento-familiar:accent') || 'esmeralda';
       } catch (e) {
         document.documentElement.dataset.accent = 'esmeralda';
+      }
+      // Barras do sistema (PWA instalado): cor da superfície do app, nunca
+      // o verde fixo antigo — claro #F8FAFC, escuro #09090B. O React mantém
+      // o meta sincronizado quando o modo muda; isto só evita o flash inicial.
+      try {
+        var theme = localStorage.getItem('orcamento-familiar:theme');
+        var dark =
+          theme === 'escuro' ||
+          (theme === 'sistema' &&
+            window.matchMedia &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', dark ? '#09090B' : '#F8FAFC');
+        if (dark) document.documentElement.classList.add('dark');
+      } catch (e) {
+        /* segue com o padrão claro */
       }
     </script>
     <title>Orçamento Familiar — Gestão Financeira do Casal</title>

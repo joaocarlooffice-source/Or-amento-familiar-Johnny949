@@ -122,6 +122,8 @@ export function Grade() {
     }
     const realized = new Map<string, number>();
     for (const tx of state.transactions) {
+      // Transferências e lançamentos ignorados não entram no realizado.
+      if (tx.type === 'transferencia' || tx.ignored) continue;
       const [y, m] = tx.date.split('-').map(Number);
       if (y !== year) continue;
       const k = keyOf(tx.categoryId, m);

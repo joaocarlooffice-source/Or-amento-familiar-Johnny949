@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowDownRight,
+  ArrowLeftRight,
   ArrowUpRight,
   ChevronRight,
   CreditCard,
@@ -42,6 +43,7 @@ import {
   yearSummaries,
 } from '../lib/calc';
 import { categoryIcon } from '../lib/icons';
+import { endpointLabel } from '../lib/invoice';
 import { MONTHS_SHORT } from '../types';
 import type { Transaction, TxStatus } from '../types';
 import { Money } from '../components/ui/Money';
@@ -125,7 +127,7 @@ export function Dashboard() {
     () =>
       state.cards.map((card) => {
         const fatura = monthTransactions(state, year, month)
-          .filter((t) => t.cardId === card.id && t.type === 'despesa')
+          .filter((t) => t.cardId === card.id && t.type === 'despesa' && !t.ignored)
           .reduce((s, t) => s + t.amount, 0);
         return { card, fatura, usoLimite: card.limit > 0 ? fatura / card.limit : 0 };
       }),
@@ -139,7 +141,7 @@ export function Dashboard() {
         .filter((c) => c.budgetMonthly !== undefined && c.budgetMonthly !== null)
         .map((c) => {
           const realizado = monthTransactions(state, year, month)
-            .filter((t) => t.categoryId === c.id && t.type === 'despesa')
+            .filter((t) => t.categoryId === c.id && t.type === 'despesa' && !t.ignored)
             .reduce((s, t) => s + t.amount, 0);
           return { category: c, realizado, teto: c.budgetMonthly as number };
         }),
@@ -616,20 +618,32 @@ export function Dashboard() {
               const cat = state.categories.find((c) => c.id === tx.categoryId);
               const Icon = categoryIcon(cat?.icon ?? 'Tag');
               const isReceita = tx.type === 'receita';
+              const isTransfer = tx.type === 'transferencia';
+              const transferLabel = isTransfer
+                ? `${endpointLabel(state, tx.transferFrom)} → ${endpointLabel(state, tx.transferTo)}`
+                : null;
               return (
                 <li key={tx.id} className="flex items-center gap-3 py-3">
-                  <span
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
-                    style={{ backgroundColor: `${cat?.color ?? '#94a3b8'}22`, color: cat?.color ?? '#94a3b8' }}
-                  >
-                    <Icon className="h-5 w-5" />
-                  </span>
+                  {isTransfer ? (
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500 dark:bg-zinc-800 dark:text-zinc-400">
+                      <ArrowLeftRight className="h-5 w-5" />
+                    </span>
+                  ) : (
+                    <span
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
+                      style={{ backgroundColor: `${cat?.color ?? '#94a3b8'}22`, color: cat?.color ?? '#94a3b8' }}
+                    >
+                      <Icon className="h-5 w-5" />
+                    </span>
+                  )}
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-slate-900 dark:text-white">
-                      {tx.description}
+                      {transferLabel ?? tx.description}
                     </p>
                     <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                      {cat?.name ?? 'Sem categoria'} · {formatDateBR(tx.date)} · {OWNER_LABEL[tx.owner] ?? tx.owner}
+                      {isTransfer
+                        ? `Transferência · ${formatDateBR(tx.date)} · ${OWNER_LABEL[tx.owner] ?? tx.owner}`
+                        : `${cat?.name ?? 'Sem categoria'}${tx.subcategory ? ` · ${tx.subcategory}` : ''} · ${formatDateBR(tx.date)} · ${OWNER_LABEL[tx.owner] ?? tx.owner}`}
                       {tx.cardId ? ` · ${state.cards.find((c) => c.id === tx.cardId)?.name ?? 'Cartão'}` : ''}
                       {tx.recurring?.installmentNumber && tx.recurring?.installmentsTotal
                         ? ` · ${tx.recurring.installmentNumber}/${tx.recurring.installmentsTotal}`
@@ -642,17 +656,23 @@ export function Dashboard() {
                     {STATUS_LABEL[tx.status]}
                   </span>
                   <span
-                    className={`shrink-0 text-sm font-bold ${
-                      isReceita ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                    className={`shrink-0 text-sm font-bold tabular-nums ${
+                      isTransfer
+                        ? 'text-slate-700 dark:text-zinc-200'
+                        : isReceita
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-rose-600 dark:text-rose-400'
                     }`}
                   >
-                    <span className="mr-0.5 inline-flex align-middle">
-                      {isReceita ? (
-                        <ArrowUpRight className="h-4 w-4" />
-                      ) : (
-                        <ArrowDownRight className="h-4 w-4" />
-                      )}
-                    </span>
+                    {isTransfer ? null : (
+                      <span className="mr-0.5 inline-flex align-middle">
+                        {isReceita ? (
+                          <ArrowUpRight className="h-4 w-4" />
+                        ) : (
+                          <ArrowDownRight className="h-4 w-4" />
+                        )}
+                      </span>
+                    )}
                     <Money value={tx.amount} />
                   </span>
                   <div className="flex shrink-0 items-center gap-1">

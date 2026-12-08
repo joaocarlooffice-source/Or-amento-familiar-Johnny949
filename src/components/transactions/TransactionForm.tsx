@@ -1,7 +1,39 @@
+// ── Formulário de lançamento (fase 2) ────────────────────────────────────
+// Layout em linhas limpas: Descrição → Valor grande → Repetição → Data →
+// Efetivada → Categoria/Subcategoria → Conta → Tags → Encargos/Desconto →
+// Observações → Salvar e continuar / Ignorar nos totais.
+// - Campos numéricos de contagem (parcelas, repetição, parcela atual) são
+//   STRING com inputMode numeric e só viram número ao salvar (clamp) — o
+//   "bug do 1": apagar o campo não volta para 1 no meio da digitação.
+// - Compra no cartão: Crédito/Débito, digitar total ou parcela (o outro
+//   calcula sozinho), em quantas vezes, parcela atual e prévia ao vivo.
+// - Transferência: só Valor, De, Para, Data e Observações.
+// - Calculadora embutida no Valor (e em encargos/desconto) quando ligada.
+
 import { useMemo, useState, type FormEvent } from 'react';
+import { motion } from 'framer-motion';
+import { Calculator } from 'lucide-react';
 import { useApp, type NewTransactionInput } from '../../store/AppContext';
-import { toISODate } from '../../lib/format';
-import type { Owner, Transaction, TxStatus, TxType } from '../../types';
+import { formatBRL, formatDateBR, toISODate } from '../../lib/format';
+import {
+  buildInstallmentPreview,
+  clampCount,
+  formatAmountInput,
+  parseAmount,
+  roundCents,
+} from '../../lib/calculator';
+import {
+  AmountCalculator,
+  loadCalculatorEnabled,
+} from '../ui/AmountCalculator';
+import type {
+  Owner,
+  Transaction,
+  TransferEndpoint,
+  TxAccount,
+  TxStatus,
+  TxType,
+} from '../../types';
 
 const OWNER_OPTIONS: { value: Owner; label: string }[] = [
   { value: 'eu', label: 'Meu' },
@@ -9,53 +41,182 @@ const OWNER_OPTIONS: { value: Owner; label: string }[] = [
   { value: 'casal', label: 'Casal' },
 ];
 
-const STATUS_OPTIONS: { value: TxStatus; label: string }[] = [
-  { value: 'pago', label: 'Pago' },
-  { value: 'pendente', label: 'Pendente' },
-  { value: 'atrasado', label: 'Atrasado' },
+const ACCOUNT_OPTIONS: { value: TxAccount; label: string }[] = [
+  { value: 'dinheiro', label: 'Dinheiro' },
+  { value: 'conta-corrente', label: 'Conta corrente' },
+  { value: 'pix', label: 'Pix' },
 ];
 
-/** Aceita "1.234,56", "1234,56" ou "1234.56" (com ou sem "R$"). */
-function parseAmount(raw: string): number {
-  const s = raw.trim().replace(/[R$\s]/g, '');
-  if (!s) return NaN;
-  const normalized = s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s;
-  const n = Number(normalized);
-  return Number.isFinite(n) ? n : NaN;
-}
+const TYPE_OPTIONS: { value: TxType; label: string; activeCls: string }[] = [
+  { value: 'receita', label: 'Receita', activeCls: 'text-emerald-700 dark:text-emerald-300' },
+  { value: 'despesa', label: 'Despesa', activeCls: 'text-rose-700 dark:text-rose-300' },
+  { value: 'transferencia', label: 'Transferência', activeCls: 'text-accent' },
+];
 
 const inputCls =
-  'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-accent focus:ring-2 focus:ring-accent dark:border-slate-700 dark:bg-slate-900 dark:text-white';
+  'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/30 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white';
 
-const labelCls = 'mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400';
+const labelCls = 'mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400';
+
+/** Chave liga/desliga com micro-animação do botão. */
+function Toggle({
+  checked,
+  onChange,
+  label,
+  hint,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+  hint?: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className="flex w-full items-center justify-between gap-3 py-1 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
+    >
+      <span className="min-w-0">
+        <span className="block text-sm font-semibold text-slate-800 dark:text-zinc-100">{label}</span>
+        {hint && <span className="mt-0.5 block text-xs leading-relaxed text-slate-500 dark:text-zinc-400">{hint}</span>}
+      </span>
+      <span
+        className={`relative h-7 w-12 shrink-0 rounded-full transition-colors duration-200 ${
+          checked ? 'bg-accent' : 'bg-slate-200 dark:bg-zinc-700'
+        }`}
+        aria-hidden
+      >
+        <motion.span
+          className="absolute top-0.5 h-6 w-6 rounded-full bg-white shadow"
+          animate={{ x: checked ? 22 : 2 }}
+          transition={{ type: 'spring', stiffness: 500, damping: 32 }}
+        />
+      </span>
+    </button>
+  );
+}
+
+/** Campo de valor grande (display) com botão da calculadora. */
+function AmountField({
+  id,
+  label,
+  value,
+  onChange,
+  calcEnabled,
+  onOpenCalc,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  calcEnabled: boolean;
+  onOpenCalc: () => void;
+}) {
+  return (
+    <div>
+      <label htmlFor={id} className={labelCls}>
+        {label}
+      </label>
+      <div className="flex items-center gap-2 border-b-2 border-slate-200 pb-2 transition focus-within:border-accent dark:border-zinc-700">
+        <span className="font-display shrink-0 text-2xl font-bold text-slate-400 dark:text-zinc-500" aria-hidden>
+          R$
+        </span>
+        <input
+          id={id}
+          type="text"
+          inputMode="decimal"
+          value={value}
+          readOnly={calcEnabled}
+          onClick={calcEnabled ? onOpenCalc : undefined}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="0,00"
+          aria-label={`${label} em reais`}
+          className="font-display min-w-0 flex-1 bg-transparent text-4xl font-extrabold tabular-nums text-slate-900 outline-none placeholder:text-slate-300 dark:text-white dark:placeholder:text-zinc-600"
+        />
+        {calcEnabled && (
+          <button
+            type="button"
+            onClick={onOpenCalc}
+            title="Abrir calculadora"
+            aria-label="Abrir calculadora"
+            className="shrink-0 rounded-full p-2 text-slate-400 transition hover:bg-slate-100 hover:text-accent active:scale-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:hover:bg-zinc-800"
+          >
+            <Calculator className="h-5 w-5" />
+          </button>
+        )}
+      </div>
+      {calcEnabled && (
+        <p className="mt-1.5 text-xs text-slate-400 dark:text-zinc-500">
+          Toque no valor para abrir a calculadora.
+        </p>
+      )}
+    </div>
+  );
+}
 
 export function TransactionForm({
   initial,
   defaultDate,
   defaultCardId,
+  defaultType,
   onDone,
 }: {
   initial?: Transaction | null;
   defaultDate?: string;
   defaultCardId?: string;
+  /** Modo inicial (o menu do + abre o formulário já no modo certo). */
+  defaultType?: TxType;
   onDone: () => void;
 }) {
   const { state, dispatch, toast } = useApp();
   const isEditing = !!initial;
 
-  const [type, setType] = useState<TxType>(initial?.type ?? 'despesa');
+  const [type, setType] = useState<TxType>(
+    initial?.type ?? (defaultCardId ? 'despesa' : defaultType) ?? 'despesa',
+  );
   const [description, setDescription] = useState(initial?.description ?? '');
   const [amountStr, setAmountStr] = useState(
-    initial ? initial.amount.toFixed(2).replace('.', ',') : '',
+    initial ? formatAmountInput(initial.amount) : '',
   );
   const [categoryId, setCategoryId] = useState(initial?.categoryId ?? '');
   const [owner, setOwner] = useState<Owner>(initial?.owner ?? 'eu');
   const [date, setDate] = useState(initial?.date ?? defaultDate ?? toISODate(new Date()));
-  const [status, setStatus] = useState<TxStatus>(initial?.status ?? 'pago');
+  const [efetivada, setEfetivada] = useState(initial ? initial.status === 'pago' : true);
+  const [subcategory, setSubcategory] = useState(initial?.subcategory ?? '');
+  const [tagsStr, setTagsStr] = useState((initial?.tags ?? []).join(', '));
+  const [account, setAccount] = useState<TxAccount>(initial?.account ?? 'conta-corrente');
   const [cardId, setCardId] = useState(initial?.cardId ?? defaultCardId ?? '');
-  const [installments, setInstallments] = useState(1);
-  const [repeatMonths, setRepeatMonths] = useState(1);
+  // Compra no cartão (só na criação — edição não reparcela).
+  const [cardKind, setCardKind] = useState<'credito' | 'debito'>('credito');
+  const [valueMode, setValueMode] = useState<'total' | 'parcela'>('total');
+  // Contagens em STRING (bug do 1): vazio permitido, clamp só ao salvar.
+  const [installmentsStr, setInstallmentsStr] = useState(
+    initial?.recurring?.installmentsTotal?.toString() ?? '1',
+  );
+  const [firstStr, setFirstStr] = useState(
+    initial?.recurring?.installmentNumber?.toString() ?? '1',
+  );
+  const [repeatMode, setRepeatMode] = useState<'none' | 'monthly'>('none');
+  const [repeatStr, setRepeatStr] = useState('1');
+  const [chargesStr, setChargesStr] = useState(
+    initial?.charges ? formatAmountInput(initial.charges) : '',
+  );
+  const [discountStr, setDiscountStr] = useState(
+    initial?.discount ? formatAmountInput(initial.discount) : '',
+  );
   const [notes, setNotes] = useState(initial?.notes ?? '');
+  const [saveAndContinue, setSaveAndContinue] = useState(false);
+  const [ignored, setIgnored] = useState(initial?.ignored ?? false);
+  // Transferência
+  const [transferFrom, setTransferFrom] = useState<TransferEndpoint>(
+    initial?.transferFrom ?? 'conta-corrente',
+  );
+  const [transferTo, setTransferTo] = useState<TransferEndpoint>(initial?.transferTo ?? 'dinheiro');
+  // Calculadora
+  const [calcEnabled] = useState(loadCalculatorEnabled);
+  const [calcField, setCalcField] = useState<'amount' | 'charges' | 'discount' | null>(null);
 
   /** Categorias filtradas pelo tipo: receita → só receitas; despesa → fixa/cartão/eventual. */
   const visibleCategories = useMemo(
@@ -72,6 +233,7 @@ export function TransactionForm({
 
   const changeType = (next: TxType) => {
     setType(next);
+    if (next === 'transferencia') return;
     const nextList =
       next === 'receita'
         ? state.categories.filter((c) => c.kind === 'receita')
@@ -79,16 +241,162 @@ export function TransactionForm({
     if (!nextList.some((c) => c.id === categoryId)) {
       setCategoryId(nextList[0]?.id ?? '');
     }
-    if (next === 'receita') setInstallments(1);
   };
 
-  const amount = parseAmount(amountStr);
-  const showRepeat = !isEditing && installments === 1;
-  const parcelValue = amount > 0 && installments > 1 ? amount / installments : 0;
+  // ── Valores derivados ──────────────────────────────────────────────────
+  const baseAmount = parseAmount(amountStr);
+  const base = Number.isFinite(baseAmount) ? baseAmount : 0;
+  const charges = parseAmount(chargesStr);
+  const discount = parseAmount(discountStr);
+  const chargesVal = Number.isFinite(charges) && charges > 0 ? charges : 0;
+  const discountVal = Number.isFinite(discount) && discount > 0 ? discount : 0;
+
+  const isCardPurchase = type === 'despesa' && cardId !== '' && !isEditing;
+  const installmentsN = clampCount(installmentsStr, 48);
+  const firstN = clampCount(firstStr, installmentsN);
+  const repeatN = clampCount(repeatStr, 24);
+  // Cartão: total e parcela se calculam um a partir do outro.
+  const cardTotal =
+    isCardPurchase && cardKind === 'credito' && valueMode === 'parcela'
+      ? roundCents(base * installmentsN)
+      : base;
+  const cardParcela =
+    isCardPurchase && cardKind === 'credito'
+      ? valueMode === 'total'
+        ? roundCents(base / installmentsN)
+        : base
+      : base;
+  // Sem cartão: encargos somam e desconto subtrai do valor final.
+  const adjustedTotal = Math.max(0, roundCents(base + chargesVal - discountVal));
+  const finalAmount = isCardPurchase ? cardParcela : adjustedTotal;
+
+  const preview =
+    isCardPurchase && cardKind === 'credito' && installmentsN > 1 && base > 0
+      ? buildInstallmentPreview({ total: cardTotal, count: installmentsN, first: firstN, startDate: date })
+      : [];
+  const showRepeat = !isEditing && !isCardPurchase && type !== 'transferencia' && installmentsN === 1;
+
+  // ── Transferência: opções De/Para ───────────────────────────────────────
+  const endpointOptions = useMemo(() => {
+    const opts: { value: TransferEndpoint; label: string; group: string }[] = [
+      { value: 'dinheiro', label: 'Dinheiro', group: 'Contas' },
+      { value: 'conta-corrente', label: 'Conta corrente', group: 'Contas' },
+      { value: 'pix', label: 'Pix', group: 'Contas' },
+      ...state.cards.map((c) => ({
+        value: `cartao:${c.id}` as TransferEndpoint,
+        label: `Cartão · ${c.name}`,
+        group: 'Cartões',
+      })),
+      ...state.goals.map((g) => ({
+        value: `meta:${g.id}` as TransferEndpoint,
+        label: `Reserva · ${g.name}`,
+        group: 'Metas',
+      })),
+    ];
+    return opts;
+  }, [state.cards, state.goals]);
+
+  const endpointLabel = (ep: TransferEndpoint): string =>
+    endpointOptions.find((o) => o.value === ep)?.label ?? ep;
+
+  const endpointSelect = (
+    id: string,
+    label: string,
+    value: TransferEndpoint,
+    onChange: (v: TransferEndpoint) => void,
+  ) => (
+    <div>
+      <label htmlFor={id} className={labelCls}>
+        {label}
+      </label>
+      <select
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value as TransferEndpoint)}
+        className={inputCls}
+      >
+        {['Contas', 'Cartões', 'Metas'].map((group) => {
+          const opts = endpointOptions.filter((o) => o.group === group);
+          if (opts.length === 0) return null;
+          return (
+            <optgroup key={group} label={group}>
+              {opts.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </optgroup>
+          );
+        })}
+      </select>
+    </div>
+  );
+
+  const resetForNext = () => {
+    setDescription('');
+    setAmountStr('');
+    setChargesStr('');
+    setDiscountStr('');
+    setNotes('');
+    setInstallmentsStr('1');
+    setFirstStr('1');
+    setRepeatStr('1');
+    setRepeatMode('none');
+    setSubcategory('');
+    setTagsStr('');
+    setIgnored(false);
+    setValueMode('total');
+    setCardKind('credito');
+    // Mantém tipo, data, categoria, cartão, conta e titular para o próximo.
+  };
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!description.trim() || !(amount > 0)) {
+    const cleanNotes = notes.trim() || undefined;
+
+    // ── Transferência ──────────────────────────────────────────────────
+    if (type === 'transferencia') {
+      if (!(base > 0)) {
+        toast({ title: 'Informe um valor maior que zero.', kind: 'error' });
+        return;
+      }
+      if (transferFrom === transferTo) {
+        toast({ title: 'Origem e destino iguais', description: 'Escolha contas diferentes para a transferência.', kind: 'error' });
+        return;
+      }
+      const generated = `Transferência ${endpointLabel(transferFrom)} → ${endpointLabel(transferTo)}`;
+      const desc =
+        isEditing && initial.transferFrom === transferFrom && initial.transferTo === transferTo
+          ? initial.description
+          : generated;
+      if (initial) {
+        dispatch({
+          type: 'UPDATE_TX',
+          tx: { ...initial, description: desc, amount: base, date, transferFrom, transferTo, notes: cleanNotes },
+        });
+        toast({ title: 'Transferência atualizada', description: desc, kind: 'success' });
+      } else {
+        const input: NewTransactionInput = {
+          description: desc,
+          amount: base,
+          type: 'transferencia',
+          categoryId: '',
+          owner,
+          date,
+          status: 'pago',
+          transferFrom,
+          transferTo,
+          notes: cleanNotes,
+        };
+        dispatch({ type: 'ADD_TX', tx: input });
+        toast({ title: 'Transferência registrada', description: desc, kind: 'success' });
+      }
+      onDone();
+      return;
+    }
+
+    // ── Receita / despesa ──────────────────────────────────────────────
+    if (!description.trim() || !(finalAmount > 0)) {
       toast({
         title: 'Dados incompletos',
         description: 'Informe a descrição e um valor maior que zero.',
@@ -106,7 +414,13 @@ export function TransactionForm({
     }
 
     const cleanCardId = type === 'despesa' && cardId ? cardId : undefined;
-    const cleanNotes = notes.trim() || undefined;
+    const cleanTags = tagsStr.split(',').map((t) => t.trim()).filter(Boolean);
+    const cleanSubcategory = subcategory.trim() || undefined;
+    const finalStatus: TxStatus = efetivada
+      ? 'pago'
+      : isEditing && initial.status === 'atrasado'
+        ? 'atrasado'
+        : 'pendente';
 
     if (initial) {
       dispatch({
@@ -114,288 +428,672 @@ export function TransactionForm({
         tx: {
           ...initial,
           description: description.trim(),
-          amount,
+          amount: finalAmount,
           type,
           categoryId: effectiveCategoryId,
           owner,
           date,
-          status,
+          status: finalStatus,
           cardId: cleanCardId,
           notes: cleanNotes,
+          subcategory: cleanSubcategory,
+          tags: cleanTags.length > 0 ? cleanTags : undefined,
+          charges: !isCardPurchase && chargesVal > 0 ? chargesVal : undefined,
+          discount: !isCardPurchase && discountVal > 0 ? discountVal : undefined,
+          ignored: ignored || undefined,
+          account: cleanCardId ? undefined : account,
+          transferFrom: undefined,
+          transferTo: undefined,
         },
       });
       toast({ title: 'Lançamento atualizado', description: description.trim(), kind: 'success' });
-    } else {
-      const input: NewTransactionInput = {
-        description: description.trim(),
-        amount,
-        type,
-        categoryId: effectiveCategoryId,
-        owner,
-        date,
-        status,
-        cardId: cleanCardId,
-        notes: cleanNotes,
-        installments: type === 'despesa' && installments > 1 ? installments : undefined,
-        repeatMonths: installments === 1 && repeatMonths > 1 ? repeatMonths : undefined,
-      };
-      dispatch({ type: 'ADD_TX', tx: input });
-      const extra =
-        installments > 1
-          ? ` em ${installments}x`
-          : repeatMonths > 1
-            ? ` repetido por ${repeatMonths} meses`
+      onDone();
+      return;
+    }
+
+    const input: NewTransactionInput = {
+      description: description.trim(),
+      amount: finalAmount,
+      type,
+      categoryId: effectiveCategoryId,
+      owner,
+      date,
+      status: finalStatus,
+      cardId: cleanCardId,
+      notes: cleanNotes,
+      subcategory: cleanSubcategory,
+      tags: cleanTags.length > 0 ? cleanTags : undefined,
+      charges: !isCardPurchase && chargesVal > 0 ? chargesVal : undefined,
+      discount: !isCardPurchase && discountVal > 0 ? discountVal : undefined,
+      ignored: ignored || undefined,
+      account: cleanCardId ? undefined : account,
+      installments:
+        type === 'despesa' && installmentsN > 1 ? installmentsN : undefined,
+      firstInstallment:
+        isCardPurchase && cardKind === 'credito' && firstN > 1 ? firstN : undefined,
+      repeatMonths: showRepeat && repeatMode === 'monthly' && repeatN > 1 ? repeatN : undefined,
+    };
+    dispatch({ type: 'ADD_TX', tx: input });
+    const extra =
+      isCardPurchase && cardKind === 'credito' && installmentsN > 1
+        ? ` em ${installmentsN}x de ${formatBRL(cardParcela)}`
+        : !isCardPurchase && installmentsN > 1
+          ? ` em ${installmentsN}x`
+          : repeatN > 1 && showRepeat && repeatMode === 'monthly'
+            ? ` repetido por ${repeatN} meses`
             : '';
-      toast({
-        title: 'Lançamento registrado',
-        description: `${description.trim()}${extra}`,
-        kind: 'success',
-      });
+    toast({
+      title: 'Lançamento registrado',
+      description: `${description.trim()}${extra}`,
+      kind: 'success',
+    });
+    if (saveAndContinue) {
+      resetForNext();
+      return;
     }
     onDone();
   };
 
+  const dateLabel =
+    type === 'despesa' && isCardPurchase
+      ? 'Data da compra / primeira parcela'
+      : type === 'despesa'
+        ? 'Data de vencimento'
+        : 'Data';
+
+  const calcTitle =
+    calcField === 'charges'
+      ? 'Encargos'
+      : calcField === 'discount'
+        ? 'Desconto'
+        : isCardPurchase && valueMode === 'parcela'
+          ? 'Valor da parcela'
+          : 'Valor';
+  const calcInitial =
+    calcField === 'charges' ? chargesStr : calcField === 'discount' ? discountStr : amountStr;
+
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} className="space-y-6">
       {/* Tipo */}
-      <div>
-        <span className={labelCls}>Tipo</span>
-        <div className="grid grid-cols-2 gap-2" role="group" aria-label="Tipo de lançamento">
-          <button
-            type="button"
-            onClick={() => changeType('receita')}
-            aria-pressed={type === 'receita'}
-            className={`rounded-lg border px-3 py-2 text-sm font-semibold transition ${
-              type === 'receita'
-                ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
-                : 'border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800'
-            }`}
-          >
-            Receita
-          </button>
-          <button
-            type="button"
-            onClick={() => changeType('despesa')}
-            aria-pressed={type === 'despesa'}
-            className={`rounded-lg border px-3 py-2 text-sm font-semibold transition ${
-              type === 'despesa'
-                ? 'border-rose-500 bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300'
-                : 'border-slate-200 text-slate-500 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800'
-            }`}
-          >
-            Despesa
-          </button>
-        </div>
+      <div role="group" aria-label="Tipo de lançamento" className="grid grid-cols-3 gap-1 rounded-2xl border border-slate-200/80 bg-slate-50 p-1 dark:border-zinc-800 dark:bg-zinc-800/50">
+        {TYPE_OPTIONS.map((opt) => {
+          const active = type === opt.value;
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => changeType(opt.value)}
+              aria-pressed={active}
+              className={`relative rounded-xl px-2 py-2.5 text-sm font-semibold transition active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                active ? opt.activeCls : 'text-slate-500 hover:text-slate-700 dark:text-zinc-400 dark:hover:text-zinc-200'
+              }`}
+            >
+              {active && (
+                <motion.span
+                  layoutId="tx-type-pill"
+                  className="absolute inset-0 rounded-xl bg-white shadow-sm ring-1 ring-slate-200/70 dark:bg-zinc-900 dark:ring-zinc-700"
+                  transition={{ type: 'spring', stiffness: 500, damping: 38 }}
+                />
+              )}
+              <span className="relative">{opt.label}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Descrição + Valor */}
-      <div className="grid gap-4 sm:grid-cols-5">
-        <div className="sm:col-span-3">
-          <label htmlFor="tx-desc" className={labelCls}>
-            Descrição
-          </label>
-          <input
-            id="tx-desc"
-            type="text"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Ex.: Supermercado, Salário, Aluguel"
-            autoFocus
-            className={inputCls}
-          />
-        </div>
-        <div className="sm:col-span-2">
-          <label htmlFor="tx-amount" className={labelCls}>
-            Valor (R$)
-          </label>
-          <input
+      {type === 'transferencia' ? (
+        <>
+          {/* ── Modo transferência: só Valor, De, Para, Data e Observações ── */}
+          <AmountField
             id="tx-amount"
-            type="text"
-            inputMode="decimal"
+            label="Valor"
             value={amountStr}
-            onChange={(e) => setAmountStr(e.target.value)}
-            placeholder="0,00"
-            className={inputCls}
+            onChange={setAmountStr}
+            calcEnabled={calcEnabled}
+            onOpenCalc={() => setCalcField('amount')}
           />
-        </div>
-      </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {endpointSelect('tx-from', 'De', transferFrom, setTransferFrom)}
+            {endpointSelect('tx-to', 'Para', transferTo, setTransferTo)}
+          </div>
+          <div>
+            <label htmlFor="tx-date" className={labelCls}>
+              Data
+            </label>
+            <input
+              id="tx-date"
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label htmlFor="tx-notes" className={labelCls}>
+              Observações <span className="normal-case text-slate-400">(opcional)</span>
+            </label>
+            <textarea
+              id="tx-notes"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              rows={2}
+              placeholder="Detalhes da transferência…"
+              className={`${inputCls} resize-none`}
+            />
+          </div>
+        </>
+      ) : (
+        <>
+          {/* Descrição */}
+          <div>
+            <label htmlFor="tx-desc" className={labelCls}>
+              Descrição
+            </label>
+            <input
+              id="tx-desc"
+              type="text"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Ex.: Supermercado, Salário, Aluguel"
+              autoFocus
+              className={inputCls}
+            />
+          </div>
 
-      {/* Categoria + Titular */}
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label htmlFor="tx-category" className={labelCls}>
-            Categoria
-          </label>
-          <select
-            id="tx-category"
-            value={effectiveCategoryId}
-            onChange={(e) => setCategoryId(e.target.value)}
-            className={inputCls}
-          >
-            {visibleCategories.length === 0 && <option value="">Nenhuma categoria</option>}
-            {visibleCategories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label htmlFor="tx-owner" className={labelCls}>
-            Titular
-          </label>
-          <select
-            id="tx-owner"
-            value={owner}
-            onChange={(e) => setOwner(e.target.value as Owner)}
-            className={inputCls}
-          >
-            {OWNER_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      {/* Data + Status */}
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label htmlFor="tx-date" className={labelCls}>
-            Data
-          </label>
-          <input
-            id="tx-date"
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            className={inputCls}
+          {/* Valor grande */}
+          <AmountField
+            id="tx-amount"
+            label={
+              isCardPurchase
+                ? valueMode === 'total'
+                  ? 'Valor total da compra'
+                  : 'Valor da parcela'
+                : 'Valor'
+            }
+            value={amountStr}
+            onChange={setAmountStr}
+            calcEnabled={calcEnabled}
+            onOpenCalc={() => setCalcField('amount')}
           />
-        </div>
-        <div>
-          <label htmlFor="tx-status" className={labelCls}>
-            Status
-          </label>
-          <select
-            id="tx-status"
-            value={status}
-            onChange={(e) => setStatus(e.target.value as TxStatus)}
-            className={inputCls}
-          >
-            {STATUS_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
 
-      {/* Cartão (só despesa) */}
-      {type === 'despesa' && (
-        <div>
-          <label htmlFor="tx-card" className={labelCls}>
-            Cartão <span className="normal-case text-slate-400">(opcional)</span>
-          </label>
-          <select
-            id="tx-card"
-            value={cardId}
-            onChange={(e) => setCardId(e.target.value)}
-            className={inputCls}
-          >
-            <option value="">Sem cartão (débito / dinheiro / Pix)</option>
-            {state.cards.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          {state.cards.length === 0 && (
-            <p className="mt-1 text-xs text-slate-400">
-              Nenhum cartão cadastrado — cadastre um na página de Cartões para parcelar no crédito.
-            </p>
+          {/* Compra no cartão */}
+          {isCardPurchase && (
+            <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-zinc-800 dark:bg-zinc-800/40">
+              <h3 className="text-sm font-bold text-slate-800 dark:text-zinc-100">Compra no cartão</h3>
+
+              {/* Crédito / Débito */}
+              <div role="group" aria-label="Forma de pagamento no cartão" className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200/80 bg-white p-1 dark:border-zinc-700 dark:bg-zinc-900">
+                {(
+                  [
+                    { id: 'credito', label: 'Crédito (parcelado)' },
+                    { id: 'debito', label: 'Débito (à vista)' },
+                  ] as const
+                ).map((opt) => {
+                  const active = cardKind === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setCardKind(opt.id)}
+                      aria-pressed={active}
+                      className={`relative rounded-lg px-2 py-2 text-sm font-semibold transition active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                        active ? 'text-accent' : 'text-slate-500 hover:text-slate-700 dark:text-zinc-400 dark:hover:text-zinc-200'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="tx-card-kind-pill"
+                          className="absolute inset-0 rounded-lg bg-accent-soft ring-1 ring-accent/30"
+                          transition={{ type: 'spring', stiffness: 500, damping: 38 }}
+                        />
+                      )}
+                      <span className="relative">{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {cardKind === 'credito' && (
+                <>
+                  {/* Vou digitar: total ou parcela */}
+                  <div>
+                    <span className={labelCls}>Vou digitar</span>
+                    <div role="group" aria-label="O que vai digitar" className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200/80 bg-white p-1 dark:border-zinc-700 dark:bg-zinc-900">
+                      {(
+                        [
+                          { id: 'total', label: 'Valor total da compra' },
+                          { id: 'parcela', label: 'Valor da parcela' },
+                        ] as const
+                      ).map((opt) => {
+                        const active = valueMode === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setValueMode(opt.id)}
+                            aria-pressed={active}
+                            className={`relative rounded-lg px-2 py-2 text-sm font-semibold transition active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                              active ? 'text-accent' : 'text-slate-500 hover:text-slate-700 dark:text-zinc-400 dark:hover:text-zinc-200'
+                            }`}
+                          >
+                            {active && (
+                              <motion.span
+                                layoutId="tx-value-mode-pill"
+                                className="absolute inset-0 rounded-lg bg-accent-soft ring-1 ring-accent/30"
+                                transition={{ type: 'spring', stiffness: 500, damping: 38 }}
+                              />
+                            )}
+                            <span className="relative">{opt.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="mt-2 rounded-xl bg-white px-3 py-2.5 text-sm tabular-nums text-slate-700 ring-1 ring-slate-200/70 dark:bg-zinc-900 dark:text-zinc-200 dark:ring-zinc-700">
+                      {valueMode === 'total' ? 'Valor da parcela: ' : 'Valor total da compra: '}
+                      <strong>{formatBRL(valueMode === 'total' ? cardParcela : cardTotal)}</strong>
+                      <span className="text-xs text-slate-400 dark:text-zinc-500"> · calculado automaticamente</span>
+                    </p>
+                  </div>
+
+                  {/* Em quantas vezes? */}
+                  <div>
+                    <label htmlFor="tx-installments" className={labelCls}>
+                      Em quantas vezes?
+                    </label>
+                    <input
+                      id="tx-installments"
+                      type="text"
+                      inputMode="numeric"
+                      value={installmentsStr}
+                      onChange={(e) => setInstallmentsStr(e.target.value.replace(/[^\d]/g, ''))}
+                      placeholder="1"
+                      className={inputCls}
+                    />
+                  </div>
+
+                  {/* Parcela atual */}
+                  <div>
+                    <label htmlFor="tx-first" className={labelCls}>
+                      Esta compra é a parcela número __ de {installmentsN}
+                    </label>
+                    <input
+                      id="tx-first"
+                      type="text"
+                      inputMode="numeric"
+                      value={firstStr}
+                      onChange={(e) => setFirstStr(e.target.value.replace(/[^\d]/g, ''))}
+                      placeholder="1"
+                      className={inputCls}
+                    />
+                    <p className="mt-1.5 text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
+                      Se você comprou em {installmentsN}x e já pagou {firstN - 1}{' '}
+                      {firstN - 1 === 1 ? 'parcela' : 'parcelas'}, esta é a {firstN}ª — as próximas serão geradas a
+                      partir dela.
+                    </p>
+                  </div>
+
+                  {/* Prévia das parcelas */}
+                  {preview.length > 0 && (
+                    <div>
+                      <span className={labelCls}>Prévia das parcelas que serão geradas</span>
+                      <ul className="max-h-44 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200/80 bg-white dark:divide-zinc-800 dark:border-zinc-700 dark:bg-zinc-900">
+                        {preview.map((p) => (
+                          <li key={p.number} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+                            <span className="font-medium text-slate-700 dark:text-zinc-200">
+                              {p.number}ª de {p.total} · {formatDateBR(p.date)}
+                            </span>
+                            <span className="font-semibold tabular-nums text-slate-900 dark:text-white">
+                              {formatBRL(p.amount)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </>
+              )}
+              {cardKind === 'debito' && (
+                <p className="text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
+                  À vista no débito: será gerado 1 lançamento de {formatBRL(base)} na data informada, sem parcelas.
+                </p>
+              )}
+            </div>
           )}
-        </div>
-      )}
 
-      {/* Parcelas e repetição (só na criação) */}
-      {!isEditing && type === 'despesa' && (
-        <div>
-          <label htmlFor="tx-installments" className={labelCls}>
-            Parcelas
-          </label>
-          <input
-            id="tx-installments"
-            type="number"
-            min={1}
-            max={48}
-            value={installments}
-            onChange={(e) => setInstallments(Math.max(1, Math.min(48, Number(e.target.value) || 1)))}
-            className={inputCls}
-          />
-          {installments > 1 && amount > 0 && (
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Serão geradas {installments} parcelas mensais de{' '}
-              {parcelValue.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.
-            </p>
+          {/* Parcelas (despesa sem cartão, só na criação) */}
+          {!isEditing && type === 'despesa' && !isCardPurchase && (
+            <div>
+              <label htmlFor="tx-installments" className={labelCls}>
+                Parcelas
+              </label>
+              <input
+                id="tx-installments"
+                type="text"
+                inputMode="numeric"
+                value={installmentsStr}
+                onChange={(e) => setInstallmentsStr(e.target.value.replace(/[^\d]/g, ''))}
+                placeholder="1"
+                className={inputCls}
+              />
+              {installmentsN > 1 && base > 0 && (
+                <p className="mt-1.5 text-xs text-slate-500 dark:text-zinc-400">
+                  Serão geradas {installmentsN} parcelas mensais de {formatBRL(roundCents(base / installmentsN))}.
+                </p>
+              )}
+            </div>
           )}
-        </div>
-      )}
 
-      {showRepeat && (
-        <div>
-          <label htmlFor="tx-repeat" className={labelCls}>
-            Repetir por quantos meses? <span className="normal-case text-slate-400">(recorrência mensal)</span>
-          </label>
-          <input
-            id="tx-repeat"
-            type="number"
-            min={1}
-            max={24}
-            value={repeatMonths}
-            onChange={(e) => setRepeatMonths(Math.max(1, Math.min(24, Number(e.target.value) || 1)))}
-            className={inputCls}
-          />
-          {repeatMonths > 1 && (
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              O lançamento se repetirá por {repeatMonths} meses, a partir desta data.
-            </p>
+          {/* Repetição */}
+          {showRepeat && (
+            <div>
+              <span className={labelCls}>Repetição</span>
+              <div className="flex items-center gap-2">
+                <select
+                  value={repeatMode}
+                  onChange={(e) => setRepeatMode(e.target.value as 'none' | 'monthly')}
+                  aria-label="Repetição"
+                  className={`${inputCls} flex-1`}
+                >
+                  <option value="none">Não recorrente</option>
+                  <option value="monthly">Repetir mensalmente por N meses</option>
+                </select>
+                {repeatMode === 'monthly' && (
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={repeatStr}
+                    onChange={(e) => setRepeatStr(e.target.value.replace(/[^\d]/g, ''))}
+                    placeholder="1"
+                    aria-label="Quantidade de meses"
+                    className={`${inputCls} w-20 text-center`}
+                  />
+                )}
+              </div>
+              {repeatMode === 'monthly' && repeatN > 1 && (
+                <p className="mt-1.5 text-xs text-slate-500 dark:text-zinc-400">
+                  O lançamento se repetirá por {repeatN} meses, a partir desta data.
+                </p>
+              )}
+            </div>
           )}
-        </div>
-      )}
 
-      {/* Observações */}
-      <div>
-        <label htmlFor="tx-notes" className={labelCls}>
-          Observações <span className="normal-case text-slate-400">(opcional)</span>
-        </label>
-        <textarea
-          id="tx-notes"
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          rows={2}
-          placeholder="Detalhes do lançamento…"
-          className={`${inputCls} resize-none`}
-        />
-      </div>
+          {/* Data + Efetivada */}
+          <div className="space-y-4 border-t border-slate-100 pt-5 dark:border-zinc-800">
+            <div>
+              <label htmlFor="tx-date" className={labelCls}>
+                {dateLabel}
+              </label>
+              <input
+                id="tx-date"
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className={inputCls}
+              />
+            </div>
+            <Toggle
+              checked={efetivada}
+              onChange={setEfetivada}
+              label="Efetivada"
+              hint={
+                efetivada
+                  ? 'Ligada: o lançamento entra como Pago.'
+                  : isEditing && initial.status === 'atrasado'
+                    ? 'Desligada: ao salvar, o lançamento continua como Atrasado.'
+                    : 'Desligada: o lançamento entra como Pendente.'
+              }
+            />
+          </div>
+
+          {/* Categoria + Subcategoria + Titular */}
+          <div className="space-y-4 border-t border-slate-100 pt-5 dark:border-zinc-800">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="tx-category" className={labelCls}>
+                  Categoria
+                </label>
+                <select
+                  id="tx-category"
+                  value={effectiveCategoryId}
+                  onChange={(e) => setCategoryId(e.target.value)}
+                  className={inputCls}
+                >
+                  {visibleCategories.length === 0 && <option value="">Nenhuma categoria</option>}
+                  {visibleCategories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="tx-subcategory" className={labelCls}>
+                  Subcategoria <span className="normal-case text-slate-400">(opcional)</span>
+                </label>
+                <input
+                  id="tx-subcategory"
+                  type="text"
+                  value={subcategory}
+                  onChange={(e) => setSubcategory(e.target.value)}
+                  placeholder="Ex.: Hortifruti, Laticínios"
+                  className={inputCls}
+                />
+              </div>
+            </div>
+            <div>
+              <label htmlFor="tx-owner" className={labelCls}>
+                Titular
+              </label>
+              <select
+                id="tx-owner"
+                value={owner}
+                onChange={(e) => setOwner(e.target.value as Owner)}
+                className={inputCls}
+              >
+                {OWNER_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Conta + Cartão */}
+          <div className="space-y-4 border-t border-slate-100 pt-5 dark:border-zinc-800">
+            <div>
+              <label htmlFor="tx-account" className={labelCls}>
+                Conta <span className="normal-case text-slate-400">(origem do dinheiro)</span>
+              </label>
+              <select
+                id="tx-account"
+                value={account}
+                onChange={(e) => setAccount(e.target.value as TxAccount)}
+                disabled={!!cleanCardIdForDisplay(cardId, type)}
+                className={`${inputCls} disabled:opacity-50`}
+              >
+                {ACCOUNT_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+              {type === 'despesa' && cardId && (
+                <p className="mt-1.5 text-xs text-slate-500 dark:text-zinc-400">
+                  Com cartão escolhido, a origem passa a ser o cartão.
+                </p>
+              )}
+            </div>
+            {type === 'despesa' && (
+              <div>
+                <label htmlFor="tx-card" className={labelCls}>
+                  Cartão <span className="normal-case text-slate-400">(opcional)</span>
+                </label>
+                <select
+                  id="tx-card"
+                  value={cardId}
+                  onChange={(e) => setCardId(e.target.value)}
+                  className={inputCls}
+                >
+                  <option value="">Sem cartão (débito / dinheiro / Pix)</option>
+                  {state.cards.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                {state.cards.length === 0 && (
+                  <p className="mt-1.5 text-xs text-slate-400">
+                    Nenhum cartão cadastrado — cadastre um na página de Cartões para parcelar no crédito.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Tags */}
+          <div>
+            <label htmlFor="tx-tags" className={labelCls}>
+              Tags <span className="normal-case text-slate-400">(opcional)</span>
+            </label>
+            <input
+              id="tx-tags"
+              type="text"
+              value={tagsStr}
+              onChange={(e) => setTagsStr(e.target.value)}
+              placeholder="mercado, filhos, festa…"
+              className={inputCls}
+            />
+            <p className="mt-1.5 text-xs text-slate-400 dark:text-zinc-500">
+              Separadas por vírgula — aparecem na lista de lançamentos.
+            </p>
+          </div>
+
+          {/* Encargos e Desconto (sem cartão) */}
+          {!isCardPurchase && (
+            <div className="space-y-3 border-t border-slate-100 pt-5 dark:border-zinc-800">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="tx-charges" className={labelCls}>
+                    Encargos <span className="normal-case text-slate-400">(+) </span>
+                  </label>
+                  <input
+                    id="tx-charges"
+                    type="text"
+                    inputMode="decimal"
+                    value={chargesStr}
+                    readOnly={calcEnabled}
+                    onClick={calcEnabled ? () => setCalcField('charges') : undefined}
+                    onChange={(e) => setChargesStr(e.target.value)}
+                    placeholder="0,00"
+                    title={calcEnabled ? 'Toque para abrir a calculadora' : undefined}
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="tx-discount" className={labelCls}>
+                    Desconto <span className="normal-case text-slate-400">(−)</span>
+                  </label>
+                  <input
+                    id="tx-discount"
+                    type="text"
+                    inputMode="decimal"
+                    value={discountStr}
+                    readOnly={calcEnabled}
+                    onClick={calcEnabled ? () => setCalcField('discount') : undefined}
+                    onChange={(e) => setDiscountStr(e.target.value)}
+                    placeholder="0,00"
+                    title={calcEnabled ? 'Toque para abrir a calculadora' : undefined}
+                    className={inputCls}
+                  />
+                </div>
+              </div>
+              <p className="font-display text-base font-bold tabular-nums text-slate-900 dark:text-white">
+                Total: {formatBRL(adjustedTotal)}
+                {(chargesVal > 0 || discountVal > 0) && (
+                  <span className="ml-2 text-xs font-medium text-slate-400 dark:text-zinc-500">
+                    {formatBRL(base)}
+                    {chargesVal > 0 ? ` + ${formatBRL(chargesVal)}` : ''}
+                    {discountVal > 0 ? ` − ${formatBRL(discountVal)}` : ''}
+                  </span>
+                )}
+              </p>
+            </div>
+          )}
+
+          {/* Observações */}
+          <div>
+            <label htmlFor="tx-notes" className={labelCls}>
+              Observações <span className="normal-case text-slate-400">(opcional)</span>
+            </label>
+            <textarea
+              id="tx-notes"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              rows={2}
+              placeholder="Detalhes do lançamento…"
+              className={`${inputCls} resize-none`}
+            />
+          </div>
+
+          {/* Salvar e continuar + Ignorar nos totais */}
+          {!isEditing && (
+            <div className="space-y-3 border-t border-slate-100 pt-5 dark:border-zinc-800">
+              <Toggle
+                checked={saveAndContinue}
+                onChange={setSaveAndContinue}
+                label="Salvar e continuar"
+                hint="Ao salvar, o formulário limpa e fica aberto para o próximo lançamento (mantém tipo e data)."
+              />
+            </div>
+          )}
+          <div className={isEditing ? 'border-t border-slate-100 pt-5 dark:border-zinc-800' : ''}>
+            <Toggle
+              checked={ignored}
+              onChange={setIgnored}
+              label="Ignorar nos totais"
+              hint="O lançamento fica só na lista — fora de receitas, despesas, gráficos e saldo."
+            />
+          </div>
+        </>
+      )}
 
       {/* Ações */}
       <div className="flex justify-end gap-2 pt-1">
         <button
           type="button"
           onClick={onDone}
-          className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+          className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 active:scale-[0.98] dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
         >
           Cancelar
         </button>
         <button
           type="submit"
-          className="rounded-lg bg-accent px-5 py-2 text-sm font-semibold text-white transition hover:bg-accent-hover"
+          className="rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-accent-hover active:scale-[0.98]"
         >
           {isEditing ? 'Salvar alterações' : 'Salvar lançamento'}
         </button>
       </div>
+
+      {/* Calculadora embutida */}
+      <AmountCalculator
+        open={calcField !== null}
+        initialValue={calcInitial}
+        title={calcTitle}
+        onConfirm={(value) => {
+          const formatted = formatAmountInput(value);
+          if (calcField === 'charges') setChargesStr(formatted);
+          else if (calcField === 'discount') setDiscountStr(formatted);
+          else setAmountStr(formatted);
+          setCalcField(null);
+        }}
+        onClose={() => setCalcField(null)}
+      />
     </form>
   );
+}
+
+/** Conta desabilitada quando um cartão está escolhido numa despesa. */
+function cleanCardIdForDisplay(cardId: string, type: TxType): string | undefined {
+  return type === 'despesa' && cardId ? cardId : undefined;
 }

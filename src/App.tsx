@@ -33,7 +33,7 @@ function CurrentPage() {
 }
 
 function TransactionModals() {
-  const { quickOpen, setQuickOpen, editingTx, setEditingTx } = useApp();
+  const { quickOpen, setQuickOpen, quickPreset, editingTx, setEditingTx } = useApp();
   return (
     <>
       <Modal
@@ -41,7 +41,12 @@ function TransactionModals() {
         onClose={() => setQuickOpen(false)}
         title="Novo lançamento"
       >
-        <TransactionForm onDone={() => setQuickOpen(false)} />
+        <TransactionForm
+          key={`${quickPreset?.defaultType ?? ''}|${quickPreset?.defaultCardId ?? ''}`}
+          defaultType={quickPreset?.defaultType}
+          defaultCardId={quickPreset?.defaultCardId}
+          onDone={() => setQuickOpen(false)}
+        />
       </Modal>
       <Modal
         open={editingTx !== null}

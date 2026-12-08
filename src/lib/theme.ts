@@ -57,3 +57,32 @@ export function applyAccent(id: AccentId): void {
     document.documentElement.dataset.accent = id;
   }
 }
+
+// ── Cor das barras do sistema (theme-color) ───────────────────────────────
+// No PWA instalado, o Android pinta a barra de status e a de navegação com
+// o <meta name="theme-color">. Antes ele era fixo em #059669 (verde do
+// esmeralda) e NÃO seguia nem o destaque escolhido nem o modo claro/escuro.
+// Escolha: a cor é a da SUPERFÍCIE do app, não a do destaque — claro:
+// #F8FAFC (fundo claro), escuro: #09090B (fundo escuro). Assim as barras
+// somem no fundo do app e os ícones do sistema (que o Android adapta pela
+// luminância) ficam sempre legíveis, qualquer que seja o destaque. A cor
+// de destaque continua aparecendo no header, nos botões e na navegação.
+
+export const THEME_COLOR_LIGHT = '#F8FAFC';
+export const THEME_COLOR_DARK = '#09090B';
+
+/** Sincroniza o <meta name="theme-color"> com o modo claro/escuro atual. */
+export function applyThemeColor(dark: boolean): void {
+  const color = dark ? THEME_COLOR_DARK : THEME_COLOR_LIGHT;
+  try {
+    let meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.setAttribute('name', 'theme-color');
+      document.head.appendChild(meta);
+    }
+    meta.setAttribute('content', color);
+  } catch {
+    // sem acesso ao DOM — nada a sincronizar
+  }
+}

@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import QRCode from 'qrcode';
 import {
   AlertTriangle,
+  Calculator,
   Check,
   CheckCircle2,
   Copy,
@@ -40,6 +41,10 @@ import type { Category, CategoryKind } from '../types';
 import { Money } from '../components/ui/Money';
 import { Card } from '../components/ui/Card';
 import { Modal } from '../components/ui/Modal';
+import {
+  loadCalculatorEnabled,
+  saveCalculatorEnabled,
+} from '../components/ui/AmountCalculator';
 import { GitHubSetupForm, useGithubSetupForm } from '../components/GitHubSetupForm';
 import { SyncStatusPill } from '../components/SyncStatusPill';
 
@@ -97,6 +102,9 @@ export function Config() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const shareFileInputRef = useRef<HTMLInputElement>(null);
   const [sharePreview, setSharePreview] = useState<ParsedShare | null>(null);
+
+  // ── Calculadora embutida no campo Valor ──
+  const [calculatorEnabled, setCalculatorEnabled] = useState(loadCalculatorEnabled);
 
   // ── Família ──
   const [householdName, setHouseholdName] = useState(state.householdName);
@@ -463,6 +471,46 @@ export function Config() {
           <p className="mt-1.5 text-xs text-slate-500 dark:text-zinc-400">
             A cor muda botões, menus e destaques. Receitas continuam verdes e despesas rosas.
           </p>
+        </div>
+        <div className="border-t border-slate-100 pt-4 dark:border-zinc-800">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={calculatorEnabled}
+            onClick={() => {
+              const next = !calculatorEnabled;
+              setCalculatorEnabled(next);
+              saveCalculatorEnabled(next);
+            }}
+            className="flex w-full items-center justify-between gap-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-lg"
+          >
+            <span className="flex min-w-0 items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                <Calculator className="h-5 w-5" />
+              </span>
+              <span>
+                <span className="block text-sm font-semibold text-slate-700 dark:text-zinc-200">
+                  Calculadora ao digitar o valor
+                </span>
+                <span className="mt-0.5 block text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
+                  Ligada: tocar no campo Valor abre o teclado de calculadora (também vale para encargos e
+                  desconto). Desligada: o campo volta a ser digitação normal com o teclado do celular.
+                </span>
+              </span>
+            </span>
+            <span
+              className={`relative h-7 w-12 shrink-0 rounded-full transition-colors duration-200 ${
+                calculatorEnabled ? 'bg-accent' : 'bg-slate-200 dark:bg-zinc-700'
+              }`}
+              aria-hidden
+            >
+              <span
+                className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all duration-200 ${
+                  calculatorEnabled ? 'left-[22px]' : 'left-[2px]'
+                }`}
+              />
+            </span>
+          </button>
         </div>
       </Card>
 

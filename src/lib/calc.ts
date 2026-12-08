@@ -30,6 +30,8 @@ export function summarizeMonth(state: AppState, year: number, month: number): Mo
   let cartoes = 0;
   let eventuais = 0;
   for (const t of txs) {
+    // Transferências e lançamentos ignorados não entram em nenhum total.
+    if (t.type === 'transferencia' || t.ignored) continue;
     const kind = categoryKind(state, t.categoryId);
     if (t.type === 'receita') receitas += t.amount;
     else if (kind === 'cartao' || t.cardId) cartoes += t.amount;
@@ -45,6 +47,8 @@ export function accumulatedBalance(state: AppState, year: number, month: number)
   let acc = state.openingBalance;
   const sorted = [...state.transactions].sort((a, b) => a.date.localeCompare(b.date));
   for (const t of sorted) {
+    // Transferências e lançamentos ignorados não entram no saldo.
+    if (t.type === 'transferencia' || t.ignored) continue;
     const tm = txMonth(t);
     if (tm.year < year || (tm.year === year && tm.month <= month)) {
       acc += t.type === 'receita' ? t.amount : -t.amount;
@@ -62,7 +66,9 @@ export function totalReserva(state: AppState): number {
 }
 
 export function spentByCategory(state: AppState, year: number, month: number): { categoryId: string; name: string; color: string; total: number }[] {
-  const txs = monthTransactions(state, year, month).filter((t) => t.type === 'despesa');
+  // Só despesas entram: transferências nunca têm type 'despesa' e os
+  // lançamentos ignorados ficam de fora dos totais por categoria.
+  const txs = monthTransactions(state, year, month).filter((t) => t.type === 'despesa' && !t.ignored);
   const map = new Map<string, number>();
   for (const t of txs) map.set(t.categoryId, (map.get(t.categoryId) ?? 0) + t.amount);
   return [...map.entries()]
