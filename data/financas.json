@@ -776,6 +776,19 @@
       "id": "mxgc3jjb-4zyqx1i",
       "createdAt": "2026-12-09T16:20:06.695Z",
       "updatedAt": "2026-12-09T16:20:06.695Z"
+    },
+    {
+      "description": "Salário Bia",
+      "amount": 2600,
+      "type": "receita",
+      "categoryId": "mxcknd2e-syh5k4v",
+      "owner": "eu",
+      "date": "2027-01-06",
+      "status": "pendente",
+      "account": "conta-corrente",
+      "id": "mxgc3wva-nfzqhpc",
+      "createdAt": "2026-12-09T16:20:23.973Z",
+      "updatedAt": "2026-12-09T16:20:23.973Z"
     }
   ],
   "cards": [
