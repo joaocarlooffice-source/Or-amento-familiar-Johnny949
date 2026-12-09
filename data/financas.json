@@ -763,6 +763,19 @@
       "id": "mxgc351e-c80j1ps",
       "createdAt": "2026-12-09T16:19:47.902Z",
       "updatedAt": "2026-12-09T16:19:47.902Z"
+    },
+    {
+      "description": "Dobras Moreira",
+      "amount": 1200,
+      "type": "receita",
+      "categoryId": "mxcknd2e-syh5k4v",
+      "owner": "eu",
+      "date": "2027-01-06",
+      "status": "pendente",
+      "account": "conta-corrente",
+      "id": "mxgc3jjb-4zyqx1i",
+      "createdAt": "2026-12-09T16:20:06.695Z",
+      "updatedAt": "2026-12-09T16:20:06.695Z"
     }
   ],
   "cards": [
