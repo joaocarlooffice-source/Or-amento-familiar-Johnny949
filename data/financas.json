@@ -408,7 +408,350 @@
       "id": "mxcknd2e-31vlqfx"
     }
   ],
-  "transactions": [],
+  "transactions": [
+    {
+      "id": "mxg5hn4d-6aa3m43",
+      "description": "CapCut",
+      "amount": 65.9,
+      "type": "despesa",
+      "categoryId": "cat-outros-fixos",
+      "owner": "eu",
+      "date": "2027-01-05",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Fatura jan/2027 · compra original em 05/12/2026",
+      "createdAt": "2026-12-09T13:15:07.000Z",
+      "updatedAt": "2026-12-09T13:15:07.000Z"
+    },
+    {
+      "id": "mxg5hn4f-0lfhc67",
+      "description": "DREAMINA",
+      "amount": 76.49,
+      "type": "despesa",
+      "categoryId": "cat-outros-fixos",
+      "owner": "eu",
+      "date": "2027-01-05",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Fatura jan/2027 · compra original em 05/12/2026",
+      "createdAt": "2026-12-09T13:15:07.000Z",
+      "updatedAt": "2026-12-09T13:15:07.000Z"
+    },
+    {
+      "id": "mxg5hn4i-qqs21jm",
+      "description": "CLARO FLEX*Claro",
+      "amount": 29.99,
+      "type": "despesa",
+      "categoryId": "cat-telefone",
+      "owner": "eu",
+      "date": "2027-01-05",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Fatura jan/2027 · compra original em 05/12/2026",
+      "createdAt": "2026-12-09T13:15:07.000Z",
+      "updatedAt": "2026-12-09T13:15:07.000Z"
+    },
+    {
+      "id": "mxg5hn4k-909hau6",
+      "description": "MERCADOLIVRE*MERC",
+      "amount": 150.6,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-01-21",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Fatura jan/2027 · compra original em 21/11/2026 · parcela 2 de 15",
+      "createdAt": "2026-12-09T13:15:07.000Z",
+      "updatedAt": "2026-12-09T13:15:07.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 15,
+        "installmentNumber": 2,
+        "groupId": "fatura-mercadolivre-merc-15060-15x"
+      }
+    },
+    {
+      "id": "mxg5hn4m-w9aitum",
+      "description": "NAMOR",
+      "amount": 218.0,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-01-14",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Fatura jan/2027 · compra original em 14/11/2026 · parcela 2 de 2",
+      "createdAt": "2026-12-09T13:15:07.000Z",
+      "updatedAt": "2026-12-09T13:15:07.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 2,
+        "installmentNumber": 2,
+        "groupId": "fatura-namor-21800-2x"
+      }
+    },
+    {
+      "id": "mxg5hn4o-d154six",
+      "description": "DM BIJUTERIAS EI",
+      "amount": 75.0,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-01-12",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Fatura jan/2027 · compra original em 12/11/2026 · parcela 2 de 2",
+      "createdAt": "2026-12-09T13:15:07.000Z",
+      "updatedAt": "2026-12-09T13:15:07.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 2,
+        "installmentNumber": 2,
+        "groupId": "fatura-dm-bijuterias-ei-7500-2x"
+      }
+    },
+    {
+      "id": "mxg5hn4q-ulqlgyd",
+      "description": "Mercado Livre",
+      "amount": 12.69,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-01-10",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Fatura jan/2027 · compra original em 10/11/2026 · parcela 2 de 2",
+      "createdAt": "2026-12-09T13:15:07.000Z",
+      "updatedAt": "2026-12-09T13:15:07.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 2,
+        "installmentNumber": 2,
+        "groupId": "fatura-mercado-livre-1269-2x"
+      }
+    },
+    {
+      "id": "mxg5hn4t-xi3suu7",
+      "description": "JIM.COM ESCOLA DE",
+      "amount": 102.66,
+      "type": "despesa",
+      "categoryId": "cat-educacao",
+      "owner": "eu",
+      "date": "2027-01-09",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Fatura jan/2027 · compra original em 09/11/2026 · parcela 2 de 6",
+      "createdAt": "2026-12-09T13:15:07.000Z",
+      "updatedAt": "2026-12-09T13:15:07.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 6,
+        "installmentNumber": 2,
+        "groupId": "fatura-jim-com-escola-de-10266-6x"
+      }
+    },
+    {
+      "id": "mxg5hn4v-m1ffcjv",
+      "description": "FLAVIOS CALCADOS",
+      "amount": 46.63,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-01-03",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Fatura jan/2027 · compra original em 03/11/2026 · parcela 3 de 3",
+      "createdAt": "2026-12-09T13:15:07.000Z",
+      "updatedAt": "2026-12-09T13:15:07.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 3,
+        "installmentNumber": 3,
+        "groupId": "fatura-flavios-calcados-4663-3x"
+      }
+    },
+    {
+      "id": "mxg5hn4x-587fier",
+      "description": "SHEIN",
+      "amount": 118.24,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-01-19",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Fatura jan/2027 · compra original em 19/10/2026 · parcela 3 de 6",
+      "createdAt": "2026-12-09T13:15:07.000Z",
+      "updatedAt": "2026-12-09T13:15:07.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 6,
+        "installmentNumber": 3,
+        "groupId": "fatura-shein-11824-6x"
+      }
+    },
+    {
+      "id": "mxg5hn4z-bc61q5q",
+      "description": "NycolleCalcados",
+      "amount": 40.0,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-01-07",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Fatura jan/2027 · compra original em 07/10/2026 · parcela 3 de 3",
+      "createdAt": "2026-12-09T13:15:07.000Z",
+      "updatedAt": "2026-12-09T13:15:07.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 3,
+        "installmentNumber": 3,
+        "groupId": "fatura-nycollecalcados-4000-3x"
+      }
+    },
+    {
+      "id": "mxg5hn51-qlhb98z",
+      "description": "Shopee",
+      "amount": 67.28,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-01-28",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Fatura jan/2027 · compra original em 28/08/2026 · parcela 5 de 8",
+      "createdAt": "2026-12-09T13:15:07.000Z",
+      "updatedAt": "2026-12-09T13:15:07.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 8,
+        "installmentNumber": 5,
+        "groupId": "fatura-shopee-6728-8x"
+      }
+    },
+    {
+      "id": "mxg5hn53-t5xfl7m",
+      "description": "Mercado Livre",
+      "amount": 27.2,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-01-10",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Fatura jan/2027 · compra original em 10/06/2026 · parcela 7 de 8",
+      "createdAt": "2026-12-09T13:15:07.000Z",
+      "updatedAt": "2026-12-09T13:15:07.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 8,
+        "installmentNumber": 7,
+        "groupId": "fatura-mercado-livre-2720-8x"
+      }
+    },
+    {
+      "id": "mxg5hn56-t6br4fh",
+      "description": "Amazonmktplc*Trfdistri",
+      "amount": 180.89,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-01-03",
+      "status": "pendente",
+      "cardId": "mxg5hn43-c2q89mo",
+      "notes": "Fatura jan/2027 · compra original em 03/01/2027 · parcela 11 de 12",
+      "createdAt": "2026-12-09T13:15:07.000Z",
+      "updatedAt": "2026-12-09T13:15:07.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 12,
+        "installmentNumber": 11,
+        "groupId": "fatura-amazonmktplc-trfdistri-18089-12x"
+      }
+    },
+    {
+      "id": "mxg5hn58-p0qkjc0",
+      "description": "Decolar D - NuPay",
+      "amount": 114.2,
+      "type": "despesa",
+      "categoryId": "cat-viagem",
+      "owner": "eu",
+      "date": "2027-01-19",
+      "status": "pendente",
+      "cardId": "mxg5hn43-c2q89mo",
+      "notes": "Fatura jan/2027 · compra original em 19/12/2026 · parcela 13 de 24",
+      "createdAt": "2026-12-09T13:15:07.000Z",
+      "updatedAt": "2026-12-09T13:15:07.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 24,
+        "installmentNumber": 13,
+        "groupId": "fatura-decolar-d-nupay-11420-24x"
+      }
+    },
+    {
+      "id": "mxg5hn5a-6w8bra1",
+      "description": "Pix no Crédito",
+      "amount": 655.4,
+      "type": "despesa",
+      "categoryId": "cat-financiamento-parcelas",
+      "owner": "eu",
+      "date": "2027-01-19",
+      "status": "pendente",
+      "cardId": "mxg5hn43-c2q89mo",
+      "notes": "Fatura jan/2027 · compra original em 19/12/2026 · parcela 4 de 12",
+      "createdAt": "2026-12-09T13:15:07.000Z",
+      "updatedAt": "2026-12-09T13:15:07.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 12,
+        "installmentNumber": 4,
+        "groupId": "fatura-pix-no-cr-dito-65540-12x"
+      }
+    },
+    {
+      "id": "mxg5hn5c-v5s90ry",
+      "description": "Movida rac mcaprio largobr",
+      "amount": 249.16,
+      "type": "despesa",
+      "categoryId": "cat-transporte",
+      "owner": "casal",
+      "date": "2027-01-14",
+      "status": "pendente",
+      "cardId": "mxekllib-ptlfpk7",
+      "notes": "Fatura jan/2027 · compra original em 14/10/2026 · parcela 3 de 6",
+      "createdAt": "2026-12-09T13:15:07.000Z",
+      "updatedAt": "2026-12-09T13:15:07.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 6,
+        "installmentNumber": 3,
+        "groupId": "fatura-movida-rac-mcaprio-largobr-24916-6x"
+      }
+    },
+    {
+      "id": "mxg5hn5e-nerixnf",
+      "description": "Movida rac mcaprio largobr",
+      "amount": 745.12,
+      "type": "despesa",
+      "categoryId": "cat-transporte",
+      "owner": "casal",
+      "date": "2027-01-03",
+      "status": "pendente",
+      "cardId": "mxekllib-ptlfpk7",
+      "notes": "Fatura jan/2027 · compra original em 03/10/2026 · parcela 3 de 3",
+      "createdAt": "2026-12-09T13:15:07.000Z",
+      "updatedAt": "2026-12-09T13:15:07.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 3,
+        "installmentNumber": 3,
+        "groupId": "fatura-movida-rac-mcaprio-largobr-74512-3x"
+      }
+    }
+  ],
   "cards": [
     {
       "name": "Cartão Itaú João",
@@ -418,6 +761,24 @@
       "dueDay": 7,
       "color": "#f97316",
       "id": "mxekllib-ptlfpk7"
+    },
+    {
+      "id": "mxg5hn43-c2q89mo",
+      "name": "Nubank (venc. 19)",
+      "holder": "eu",
+      "limit": 0,
+      "closingDay": 12,
+      "dueDay": 19,
+      "color": "#8b5cf6"
+    },
+    {
+      "id": "mxg5hn4d-2vbubeu",
+      "name": "Mercado Pago",
+      "holder": "eu",
+      "limit": 0,
+      "closingDay": 5,
+      "dueDay": 11,
+      "color": "#009ee3"
     }
   ],
   "goals": [
