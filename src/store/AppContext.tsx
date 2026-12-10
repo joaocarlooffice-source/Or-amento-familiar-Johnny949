@@ -21,7 +21,8 @@ import {
   type GitHubConfig,
   type SyncStatus,
 } from '../lib/github-sync';
-import { addMonthsISO, uid } from '../lib/format';
+import { uid } from '../lib/format';
+import { expandNewTransaction } from '../lib/tx-expand';
 import { applyAccent, applyThemeColor, loadAccent, type AccentId } from '../lib/theme';
 import { loadResumoChartColors, saveResumoChartColors, type ResumoChartColors } from '../lib/resumo-chart';
 
@@ -131,30 +132,10 @@ export function reducer(state: AppState, action: Action): AppState {
           goals: applyTransferGoals(state.goals, base.transferFrom, base.transferTo, base.amount),
         };
       }
-      const txs: Transaction[] = [];
-      const n = installments && installments > 1 ? installments : repeatMonths && repeatMonths > 1 ? repeatMonths : 1;
-      const groupId = n > 1 ? uid() : undefined;
-      // Parcela inicial: quando informada (2..N), gera só de first até N.
-      // A data informada é a da parcela atual, então as datas avançam
-      // mensalmente a partir dela. Valor fora de 1..N (ou ausente) vira 1.
-      const first =
-        installments && installments > 1 && firstInstallment && firstInstallment >= 1 && firstInstallment <= n
-          ? Math.floor(firstInstallment)
-          : 1;
-      for (let i = first; i <= n; i++) {
-        const date = addMonthsISO(base.date, i - first);
-        txs.push({
-          ...base,
-          id: uid(),
-          date,
-          description: n > 1 ? `${base.description} (${i}/${n})` : base.description,
-          recurring: n > 1
-            ? { frequency: 'mensal', installmentsTotal: installments && installments > 1 ? installments : undefined, installmentNumber: i, groupId }
-            : base.recurring,
-          createdAt: now,
-          updatedAt: now,
-        });
-      }
+      // Expansão em parcelas/repetição: só a primeira gerada herda o
+      // status informado (ex.: 'pago' com Efetivada ligada); as
+      // seguintes entram como pendente — ver src/lib/tx-expand.ts.
+      const txs = expandNewTransaction(action.tx, now);
       return { ...state, transactions: [...state.transactions, ...txs] };
     }
     case 'UPDATE_TX':
