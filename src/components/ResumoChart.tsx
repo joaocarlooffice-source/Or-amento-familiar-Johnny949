@@ -2,38 +2,61 @@
 // Receitas e despesas mês a mês, com o realizado e o previsto separados:
 // o previsto (pendente + atrasado — inclusive as parcelas futuras já
 // lançadas) aparece em tom claro ou tracejado, para o mês ler-se como
-// previsão e não como gasto já feito. O tipo de gráfico é trocado aqui
-// mesmo e fica salvo neste aparelho (localStorage); as cores seguem a
-// configuração "Gráfico do Resumo" (tema ou neon).
+// previsão e não como gasto já feito. As opções (modelo, período, séries,
+// previsão, valores e média) vivem no menu ⋮ do cartão e ficam salvas
+// neste aparelho (localStorage); as cores seguem a configuração
+// "Gráfico do Resumo" (tema ou neon).
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Area,
-  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
   Cell,
   ComposedChart,
+  LabelList,
   Legend,
   Line,
   LineChart,
   Pie,
   PieChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
-import { Receipt } from 'lucide-react';
+import { Check, MoreVertical, Receipt, RotateCcw } from 'lucide-react';
 import { useApp } from '../store/AppContext';
-import { formatBRL } from '../lib/format';
+import { formatBRL, formatBRLShort } from '../lib/format';
+import { safeAreaBottom } from '../lib/safe-area';
 import {
   buildResumoSeries,
+  DEFAULT_RESUMO_CHART_AVERAGE,
+  DEFAULT_RESUMO_CHART_FUTURE,
+  DEFAULT_RESUMO_CHART_PERIOD,
+  DEFAULT_RESUMO_CHART_SHOW,
+  DEFAULT_RESUMO_CHART_TYPE,
+  DEFAULT_RESUMO_CHART_VALUES,
+  loadResumoChartAverage,
+  loadResumoChartFuture,
+  loadResumoChartPeriod,
+  loadResumoChartShow,
   loadResumoChartType,
+  loadResumoChartValues,
   resumoChartPalette,
+  RESUMO_CHART_PERIODS,
   RESUMO_CHART_TYPES,
+  saveResumoChartAverage,
+  saveResumoChartFuture,
+  saveResumoChartPeriod,
+  saveResumoChartShow,
   saveResumoChartType,
+  saveResumoChartValues,
+  type ResumoChartPeriod,
+  type ResumoChartShow,
   type ResumoChartType,
 } from '../lib/resumo-chart';
 import { Money } from './ui/Money';
@@ -42,18 +65,306 @@ import { EmptyState } from './ui/EmptyState';
 
 const AXIS_TICK = { fontSize: 12, fill: '#94a3b8' };
 
+// ── Menu ⋮ do gráfico ─────────────────────────────────────────────────────
+// Painel fixo renderizado em portal (o cartão vive dentro de Cards com
+// overflow-hidden, que cortariam um menu absoluto) — mesmo padrão do menu
+// de ações por lançamento ("•••"). Fecha com Esc, toque fora ou rolagem
+// fora dele; escolher modelo ou período também fecha. Os interruptores
+// mantêm o menu aberto para ajustar mais de um.
+
+function MenuSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="px-1 pb-1 pt-2">
+      <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-zinc-500">
+        {title}
+      </p>
+      {children}
+    </div>
+  );
+}
+
+function MenuOption({
+  label,
+  selected,
+  onClick,
+}: {
+  label: string;
+  selected: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="menuitemradio"
+      aria-checked={selected}
+      onClick={onClick}
+      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:text-zinc-200 dark:hover:bg-zinc-800"
+    >
+      <span className="flex-1">{label}</span>
+      {selected && <Check className="h-4 w-4 shrink-0 text-accent" strokeWidth={3} />}
+    </button>
+  );
+}
+
+function MenuSwitch({
+  label,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className="flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 dark:text-zinc-200 dark:hover:bg-zinc-800"
+    >
+      <span>{label}</span>
+      <span
+        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors duration-200 ${
+          checked ? 'bg-accent' : 'bg-slate-200 dark:bg-zinc-700'
+        }`}
+        aria-hidden
+      >
+        <span
+          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all duration-200 ${
+            checked ? 'left-[22px]' : 'left-[2px]'
+          }`}
+        />
+      </span>
+    </button>
+  );
+}
+
+function ChartOptionsMenu({
+  anchorRect,
+  chartType,
+  period,
+  show,
+  includeFuture,
+  showValues,
+  showAverage,
+  onSelectType,
+  onSelectPeriod,
+  onToggleShow,
+  onToggleFuture,
+  onToggleValues,
+  onToggleAverage,
+  onReset,
+  onClose,
+}: {
+  anchorRect: DOMRect;
+  chartType: ResumoChartType;
+  period: ResumoChartPeriod;
+  show: ResumoChartShow;
+  includeFuture: boolean;
+  showValues: boolean;
+  showAverage: boolean;
+  onSelectType: (type: ResumoChartType) => void;
+  onSelectPeriod: (period: ResumoChartPeriod) => void;
+  onToggleShow: (key: keyof ResumoChartShow) => void;
+  onToggleFuture: (next: boolean) => void;
+  onToggleValues: (next: boolean) => void;
+  onToggleAverage: (next: boolean) => void;
+  onReset: () => void;
+  onClose: () => void;
+}) {
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement;
+      // O botão ⋮ (data-chart-menu-toggle) não conta como "fora".
+      if (target.closest?.('[data-chart-menu-toggle]')) return;
+      if (panelRef.current?.contains(e.target as Node)) return;
+      onClose();
+    };
+    const onScroll = (e: Event) => {
+      // A rolagem dentro do próprio painel não fecha o menu.
+      if (panelRef.current?.contains(e.target as Node)) return;
+      onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('scroll', onScroll, true);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('scroll', onScroll, true);
+    };
+  }, [onClose]);
+
+  // O menu é alto (~560px); o teto garante que ele caiba na tela e a
+  // rolagem interna cobre o resto em telas pequenas.
+  const top = Math.max(
+    8,
+    Math.min(anchorRect.bottom + 6, window.innerHeight - 560 - safeAreaBottom()),
+  );
+  const left = Math.max(8, Math.min(anchorRect.right - 280, window.innerWidth - 288));
+
+  return createPortal(
+    <div
+      ref={panelRef}
+      role="menu"
+      aria-label="Opções do gráfico"
+      style={{ position: 'fixed', top, left, width: 280, zIndex: 70 }}
+      className="max-h-[70vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900 dark:shadow-black/60"
+    >
+      <MenuSection title="Modelo do gráfico">
+        {RESUMO_CHART_TYPES.map(({ id, label }) => (
+          <MenuOption
+            key={id}
+            label={label}
+            selected={chartType === id}
+            onClick={() => {
+              onSelectType(id);
+              onClose();
+            }}
+          />
+        ))}
+      </MenuSection>
+
+      <div className="mx-2 border-t border-slate-100 dark:border-zinc-800" />
+      <MenuSection title="Período">
+        {RESUMO_CHART_PERIODS.map(({ id, label }) => (
+          <MenuOption
+            key={id}
+            label={label}
+            selected={period === id}
+            onClick={() => {
+              onSelectPeriod(id);
+              onClose();
+            }}
+          />
+        ))}
+      </MenuSection>
+
+      <div className="mx-2 border-t border-slate-100 dark:border-zinc-800" />
+      <MenuSection title="Mostrar">
+        <MenuSwitch label="Receitas" checked={show.receitas} onChange={() => onToggleShow('receitas')} />
+        <MenuSwitch label="Despesas" checked={show.despesas} onChange={() => onToggleShow('despesas')} />
+        <MenuSwitch
+          label="Saldo"
+          checked={show.saldo}
+          disabled={chartType === 'rosca'}
+          onChange={() => onToggleShow('saldo')}
+        />
+      </MenuSection>
+
+      <div className="mx-2 border-t border-slate-100 dark:border-zinc-800" />
+      <MenuSection title="Previsão">
+        <MenuSwitch
+          label="Incluir meses futuros (previsto)"
+          checked={includeFuture}
+          onChange={onToggleFuture}
+        />
+      </MenuSection>
+
+      <div className="mx-2 border-t border-slate-100 dark:border-zinc-800" />
+      <MenuSection title="Extras">
+        <MenuSwitch label="Mostrar valores" checked={showValues} onChange={onToggleValues} />
+        <MenuSwitch
+          label="Mostrar média"
+          checked={showAverage}
+          disabled={chartType === 'rosca'}
+          onChange={onToggleAverage}
+        />
+      </MenuSection>
+
+      <div className="mx-2 border-t border-slate-100 dark:border-zinc-800" />
+      <div className="p-1">
+        <button
+          type="button"
+          onClick={onReset}
+          className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-left text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:text-zinc-200 dark:hover:bg-zinc-800"
+        >
+          <RotateCcw className="h-4 w-4 text-slate-400" /> Restaurar padrão
+        </button>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 export function ResumoChart() {
   const { state, accent, chartColors } = useApp();
   const [chartType, setChartTypeState] = useState<ResumoChartType>(loadResumoChartType);
+  const [period, setPeriodState] = useState<ResumoChartPeriod>(loadResumoChartPeriod);
+  const [show, setShowState] = useState<ResumoChartShow>(loadResumoChartShow);
+  const [includeFuture, setIncludeFutureState] = useState<boolean>(loadResumoChartFuture);
+  const [showValues, setShowValuesState] = useState<boolean>(loadResumoChartValues);
+  const [showAverage, setShowAverageState] = useState<boolean>(loadResumoChartAverage);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuRect, setMenuRect] = useState<DOMRect | null>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
 
   const setChartType = (type: ResumoChartType) => {
     setChartTypeState(type);
     saveResumoChartType(type);
   };
 
-  const series = useMemo(() => buildResumoSeries(state), [state]);
+  const setPeriod = (next: ResumoChartPeriod) => {
+    setPeriodState(next);
+    saveResumoChartPeriod(next);
+  };
+
+  const toggleShow = (key: keyof ResumoChartShow) => {
+    const next = { ...show, [key]: !show[key] };
+    setShowState(next);
+    saveResumoChartShow(next);
+  };
+
+  const setIncludeFuture = (next: boolean) => {
+    setIncludeFutureState(next);
+    saveResumoChartFuture(next);
+  };
+
+  const setShowValues = (next: boolean) => {
+    setShowValuesState(next);
+    saveResumoChartValues(next);
+  };
+
+  const setShowAverage = (next: boolean) => {
+    setShowAverageState(next);
+    saveResumoChartAverage(next);
+  };
+
+  const resetDefaults = () => {
+    setChartType(DEFAULT_RESUMO_CHART_TYPE);
+    setPeriod(DEFAULT_RESUMO_CHART_PERIOD);
+    const showDefault = { ...DEFAULT_RESUMO_CHART_SHOW };
+    setShowState(showDefault);
+    saveResumoChartShow(showDefault);
+    setIncludeFuture(DEFAULT_RESUMO_CHART_FUTURE);
+    setShowValues(DEFAULT_RESUMO_CHART_VALUES);
+    setShowAverage(DEFAULT_RESUMO_CHART_AVERAGE);
+  };
+
+  const series = useMemo(
+    () => buildResumoSeries(state, { period, includeFuture }),
+    [state, period, includeFuture],
+  );
   const palette = useMemo(() => resumoChartPalette(chartColors, accent), [chartColors, accent]);
   const hasData = series.some((p) => p.receitas > 0 || p.despesas > 0);
+
+  /** Média mensal de receitas e despesas do período visível. */
+  const averages = useMemo(() => {
+    const n = series.length || 1;
+    return {
+      receitas: series.reduce((acc, p) => acc + p.receitas, 0) / n,
+      despesas: series.reduce((acc, p) => acc + p.despesas, 0) / n,
+    };
+  }, [series]);
 
   const totals = useMemo(() => {
     const t = series.reduce(
@@ -79,13 +390,35 @@ export function ResumoChart() {
       }),
       { recR: 0, recP: 0, despR: 0, despP: 0 },
     );
-    return [
-      { name: 'Receitas realizadas', value: t.recR, color: palette.receitas },
-      { name: 'Receitas previstas', value: t.recP, color: palette.receitasPrevisto },
-      { name: 'Despesas realizadas', value: t.despR, color: palette.despesas },
-      { name: 'Despesas previstas', value: t.despP, color: palette.despesasPrevisto },
-    ].filter((s) => s.value > 0);
-  }, [series, palette]);
+    const slices: { name: string; value: number; color: string }[] = [];
+    if (show.receitas) {
+      slices.push({ name: 'Receitas realizadas', value: t.recR, color: palette.receitas });
+      slices.push({ name: 'Receitas previstas', value: t.recP, color: palette.receitasPrevisto });
+    }
+    if (show.despesas) {
+      slices.push({ name: 'Despesas realizadas', value: t.despR, color: palette.despesas });
+      slices.push({ name: 'Despesas previstas', value: t.despP, color: palette.despesasPrevisto });
+    }
+    return slices.filter((s) => s.value > 0);
+  }, [series, palette, show]);
+
+  /** Linha da seleção atual, abaixo do título (ex.: "Área · 24 meses · Receitas e despesas"). */
+  const typeLabel = RESUMO_CHART_TYPES.find((t) => t.id === chartType)?.label ?? 'Área';
+  const periodLabel = RESUMO_CHART_PERIODS.find((p) => p.id === period)?.label ?? '24 meses';
+  const shownNames = [
+    show.receitas ? 'Receitas' : null,
+    show.despesas ? 'despesas' : null,
+    show.saldo ? 'saldo' : null,
+  ].filter((n): n is string => n !== null);
+  const seriesSummary =
+    shownNames.length === 0
+      ? 'nenhuma série'
+      : shownNames.length === 1
+        ? shownNames[0]
+        : shownNames.length === 2
+          ? `${shownNames[0]} e ${shownNames[1]}`
+          : `${shownNames[0]}, ${shownNames[1]} e ${shownNames[2]}`;
+  const summary = `${typeLabel} · ${periodLabel} · ${seriesSummary}${includeFuture ? '' : ' · sem previsão'}`;
 
   const grid = <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" opacity={0.25} vertical={false} />;
   const xAxis = <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={false} />;
@@ -100,6 +433,102 @@ export function ResumoChart() {
   );
   const tooltip = <Tooltip formatter={(value) => formatBRL(Number(value))} />;
 
+  /** Rótulos de valor nos pontos/barras (extra "Mostrar valores"). */
+  const valueLabel = (dataKey: string, position: 'top' | 'right' = 'top') =>
+    showValues ? (
+      <LabelList
+        dataKey={dataKey}
+        position={position}
+        formatter={(value: unknown) => formatBRLShort(Number(value))}
+        style={{ fontSize: 11, fill: '#94a3b8' }}
+      />
+    ) : null;
+
+  /** Linhas tracejadas da média mensal (extra "Mostrar média"). */
+  const avgRefLines = (horizontal: boolean) => {
+    if (!showAverage || chartType === 'rosca') return null;
+    return (
+      <>
+        {show.receitas && (
+          <ReferenceLine
+            y={horizontal ? averages.receitas : undefined}
+            x={horizontal ? undefined : averages.receitas}
+            stroke={palette.receitas}
+            strokeDasharray="6 4"
+            strokeOpacity={0.75}
+            label={{
+              value: `Média rec. ${formatBRLShort(averages.receitas)}`,
+              position: horizontal ? 'insideTopRight' : 'insideTopLeft',
+              fontSize: 11,
+              fill: palette.receitas,
+            }}
+          />
+        )}
+        {show.despesas && (
+          <ReferenceLine
+            y={horizontal ? averages.despesas : undefined}
+            x={horizontal ? undefined : averages.despesas}
+            stroke={palette.despesas}
+            strokeDasharray="6 4"
+            strokeOpacity={0.75}
+            label={{
+              value: `Média desp. ${formatBRLShort(averages.despesas)}`,
+              position: horizontal ? 'insideBottomRight' : 'insideBottomLeft',
+              fontSize: 11,
+              fill: palette.despesas,
+            }}
+          />
+        )}
+      </>
+    );
+  };
+
+  const recAreas = show.receitas ? (
+    <>
+      <Area type="monotone" dataKey="receitasRealizado" name="Receitas realizadas" stackId="rec" stroke={palette.receitas} fill={palette.receitas} fillOpacity={0.3} strokeWidth={2.5} dot={false}>
+        {valueLabel('receitasRealizado')}
+      </Area>
+      <Area type="monotone" dataKey="receitasPrevisto" name="Receitas previstas" stackId="rec" stroke={palette.receitasPrevisto} fill={palette.receitasPrevisto} fillOpacity={0.25} strokeWidth={2} strokeDasharray="5 4" dot={false}>
+        {valueLabel('receitasPrevisto')}
+      </Area>
+    </>
+  ) : null;
+  const despAreas = show.despesas ? (
+    <>
+      <Area type="monotone" dataKey="despesasRealizado" name="Despesas realizadas" stackId="desp" stroke={palette.despesas} fill={palette.despesas} fillOpacity={0.3} strokeWidth={2.5} dot={false}>
+        {valueLabel('despesasRealizado')}
+      </Area>
+      <Area type="monotone" dataKey="despesasPrevisto" name="Despesas previstas" stackId="desp" stroke={palette.despesasPrevisto} fill={palette.despesasPrevisto} fillOpacity={0.25} strokeWidth={2} strokeDasharray="5 4" dot={false}>
+        {valueLabel('despesasPrevisto')}
+      </Area>
+    </>
+  ) : null;
+  const recLines = show.receitas ? (
+    <>
+      <Line type="monotone" dataKey="receitasRealizado" name="Receitas realizadas" stroke={palette.receitas} strokeWidth={2.5} dot={false}>
+        {valueLabel('receitasRealizado')}
+      </Line>
+      <Line type="monotone" dataKey="receitasPrevisto" name="Receitas previstas" stroke={palette.receitasPrevisto} strokeWidth={2.5} strokeDasharray="6 4" dot={false}>
+        {valueLabel('receitasPrevisto')}
+      </Line>
+    </>
+  ) : null;
+  const despLines = show.despesas ? (
+    <>
+      <Line type="monotone" dataKey="despesasRealizado" name="Despesas realizadas" stroke={palette.despesas} strokeWidth={2.5} dot={false}>
+        {valueLabel('despesasRealizado')}
+      </Line>
+      <Line type="monotone" dataKey="despesasPrevisto" name="Despesas previstas" stroke={palette.despesasPrevisto} strokeWidth={2.5} strokeDasharray="6 4" dot={false}>
+        {valueLabel('despesasPrevisto')}
+      </Line>
+    </>
+  ) : null;
+  const saldoLine = show.saldo ? (
+    <Line type="monotone" dataKey="saldo" name="Saldo do mês" stroke={palette.saldo} strokeWidth={2} dot={false}>
+      {valueLabel('saldo')}
+    </Line>
+  ) : null;
+
   const renderChart = () => {
     const margins = { top: 8, right: 8, left: 0, bottom: 0 };
     switch (chartType) {
@@ -111,10 +540,10 @@ export function ResumoChart() {
             {yAxis}
             {tooltip}
             <Legend />
-            <Line type="monotone" dataKey="receitasRealizado" name="Receitas realizadas" stroke={palette.receitas} strokeWidth={2.5} dot={false} />
-            <Line type="monotone" dataKey="receitasPrevisto" name="Receitas previstas" stroke={palette.receitasPrevisto} strokeWidth={2.5} strokeDasharray="6 4" dot={false} />
-            <Line type="monotone" dataKey="despesasRealizado" name="Despesas realizadas" stroke={palette.despesas} strokeWidth={2.5} dot={false} />
-            <Line type="monotone" dataKey="despesasPrevisto" name="Despesas previstas" stroke={palette.despesasPrevisto} strokeWidth={2.5} strokeDasharray="6 4" dot={false} />
+            {recLines}
+            {despLines}
+            {saldoLine}
+            {avgRefLines(true)}
           </LineChart>
         );
       case 'colunas':
@@ -126,11 +555,15 @@ export function ResumoChart() {
             {xAxis}
             {yAxis}
             {tooltip}
-            <Bar dataKey="saldo" name="Saldo do mês" radius={[4, 4, 0, 0]}>
-              {series.map((p) => (
-                <Cell key={p.key} fill={p.saldo >= 0 ? palette.receitas : palette.despesas} />
-              ))}
-            </Bar>
+            {show.saldo && (
+              <Bar dataKey="saldo" name="Saldo do mês" radius={[4, 4, 0, 0]}>
+                {series.map((p) => (
+                  <Cell key={p.key} fill={p.saldo >= 0 ? palette.receitas : palette.despesas} />
+                ))}
+                {valueLabel('saldo')}
+              </Bar>
+            )}
+            {avgRefLines(true)}
           </BarChart>
         );
       case 'barras-horizontais':
@@ -141,10 +574,32 @@ export function ResumoChart() {
             <YAxis type="category" dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={false} width={44} />
             {tooltip}
             <Legend />
-            <Bar dataKey="receitasRealizado" name="Receitas realizadas" stackId="rec" fill={palette.receitas} barSize={9} />
-            <Bar dataKey="receitasPrevisto" name="Receitas previstas" stackId="rec" fill={palette.receitasPrevisto} radius={[0, 4, 4, 0]} barSize={9} />
-            <Bar dataKey="despesasRealizado" name="Despesas realizadas" stackId="desp" fill={palette.despesas} barSize={9} />
-            <Bar dataKey="despesasPrevisto" name="Despesas previstas" stackId="desp" fill={palette.despesasPrevisto} radius={[0, 4, 4, 0]} barSize={9} />
+            {show.receitas && (
+              <>
+                <Bar dataKey="receitasRealizado" name="Receitas realizadas" stackId="rec" fill={palette.receitas} barSize={9}>
+                  {valueLabel('receitasRealizado', 'right')}
+                </Bar>
+                <Bar dataKey="receitasPrevisto" name="Receitas previstas" stackId="rec" fill={palette.receitasPrevisto} radius={[0, 4, 4, 0]} barSize={9}>
+                  {valueLabel('receitasPrevisto', 'right')}
+                </Bar>
+              </>
+            )}
+            {show.despesas && (
+              <>
+                <Bar dataKey="despesasRealizado" name="Despesas realizadas" stackId="desp" fill={palette.despesas} barSize={9}>
+                  {valueLabel('despesasRealizado', 'right')}
+                </Bar>
+                <Bar dataKey="despesasPrevisto" name="Despesas previstas" stackId="desp" fill={palette.despesasPrevisto} radius={[0, 4, 4, 0]} barSize={9}>
+                  {valueLabel('despesasPrevisto', 'right')}
+                </Bar>
+              </>
+            )}
+            {show.saldo && (
+              <Bar dataKey="saldo" name="Saldo do mês" fill={palette.saldo} radius={[0, 4, 4, 0]} barSize={9}>
+                {valueLabel('saldo', 'right')}
+              </Bar>
+            )}
+            {avgRefLines(false)}
           </BarChart>
         );
       case 'agrupadas':
@@ -155,10 +610,32 @@ export function ResumoChart() {
             {yAxis}
             {tooltip}
             <Legend />
-            <Bar dataKey="receitasRealizado" name="Rec. realizadas" fill={palette.receitas} radius={[4, 4, 0, 0]} />
-            <Bar dataKey="receitasPrevisto" name="Rec. previstas" fill={palette.receitasPrevisto} radius={[4, 4, 0, 0]} />
-            <Bar dataKey="despesasRealizado" name="Desp. realizadas" fill={palette.despesas} radius={[4, 4, 0, 0]} />
-            <Bar dataKey="despesasPrevisto" name="Desp. previstas" fill={palette.despesasPrevisto} radius={[4, 4, 0, 0]} />
+            {show.receitas && (
+              <>
+                <Bar dataKey="receitasRealizado" name="Rec. realizadas" fill={palette.receitas} radius={[4, 4, 0, 0]}>
+                  {valueLabel('receitasRealizado')}
+                </Bar>
+                <Bar dataKey="receitasPrevisto" name="Rec. previstas" fill={palette.receitasPrevisto} radius={[4, 4, 0, 0]}>
+                  {valueLabel('receitasPrevisto')}
+                </Bar>
+              </>
+            )}
+            {show.despesas && (
+              <>
+                <Bar dataKey="despesasRealizado" name="Desp. realizadas" fill={palette.despesas} radius={[4, 4, 0, 0]}>
+                  {valueLabel('despesasRealizado')}
+                </Bar>
+                <Bar dataKey="despesasPrevisto" name="Desp. previstas" fill={palette.despesasPrevisto} radius={[4, 4, 0, 0]}>
+                  {valueLabel('despesasPrevisto')}
+                </Bar>
+              </>
+            )}
+            {show.saldo && (
+              <Bar dataKey="saldo" name="Saldo do mês" fill={palette.saldo} radius={[4, 4, 0, 0]}>
+                {valueLabel('saldo')}
+              </Bar>
+            )}
+            {avgRefLines(true)}
           </BarChart>
         );
       case 'empilhadas':
@@ -169,10 +646,32 @@ export function ResumoChart() {
             {yAxis}
             {tooltip}
             <Legend />
-            <Bar dataKey="receitasRealizado" name="Receitas realizadas" stackId="rec" fill={palette.receitas} />
-            <Bar dataKey="receitasPrevisto" name="Receitas previstas" stackId="rec" fill={palette.receitasPrevisto} radius={[4, 4, 0, 0]} />
-            <Bar dataKey="despesasRealizado" name="Despesas realizadas" stackId="desp" fill={palette.despesas} />
-            <Bar dataKey="despesasPrevisto" name="Despesas previstas" stackId="desp" fill={palette.despesasPrevisto} radius={[4, 4, 0, 0]} />
+            {show.receitas && (
+              <>
+                <Bar dataKey="receitasRealizado" name="Receitas realizadas" stackId="rec" fill={palette.receitas}>
+                  {valueLabel('receitasRealizado')}
+                </Bar>
+                <Bar dataKey="receitasPrevisto" name="Receitas previstas" stackId="rec" fill={palette.receitasPrevisto} radius={[4, 4, 0, 0]}>
+                  {valueLabel('receitasPrevisto')}
+                </Bar>
+              </>
+            )}
+            {show.despesas && (
+              <>
+                <Bar dataKey="despesasRealizado" name="Despesas realizadas" stackId="desp" fill={palette.despesas}>
+                  {valueLabel('despesasRealizado')}
+                </Bar>
+                <Bar dataKey="despesasPrevisto" name="Despesas previstas" stackId="desp" fill={palette.despesasPrevisto} radius={[4, 4, 0, 0]}>
+                  {valueLabel('despesasPrevisto')}
+                </Bar>
+              </>
+            )}
+            {show.saldo && (
+              <Bar dataKey="saldo" name="Saldo do mês" stackId="saldo" fill={palette.saldo} radius={[4, 4, 0, 0]}>
+                {valueLabel('saldo')}
+              </Bar>
+            )}
+            {avgRefLines(true)}
           </BarChart>
         );
       case 'combinado':
@@ -183,9 +682,22 @@ export function ResumoChart() {
             {yAxis}
             {tooltip}
             <Legend />
-            <Bar dataKey="receitas" name="Receitas" fill={palette.receitas} radius={[4, 4, 0, 0]} />
-            <Bar dataKey="despesas" name="Despesas" fill={palette.despesas} radius={[4, 4, 0, 0]} />
-            <Line type="monotone" dataKey="acumulado" name="Saldo acumulado" stroke={palette.saldo} strokeWidth={2.5} dot={false} />
+            {show.receitas && (
+              <Bar dataKey="receitas" name="Receitas" fill={palette.receitas} radius={[4, 4, 0, 0]}>
+                {valueLabel('receitas')}
+              </Bar>
+            )}
+            {show.despesas && (
+              <Bar dataKey="despesas" name="Despesas" fill={palette.despesas} radius={[4, 4, 0, 0]}>
+                {valueLabel('despesas')}
+              </Bar>
+            )}
+            {show.saldo && (
+              <Line type="monotone" dataKey="acumulado" name="Saldo acumulado" stroke={palette.saldo} strokeWidth={2.5} dot={false}>
+                {valueLabel('acumulado')}
+              </Line>
+            )}
+            {avgRefLines(true)}
           </ComposedChart>
         );
       case 'rosca':
@@ -205,6 +717,14 @@ export function ResumoChart() {
               {donut.map((s) => (
                 <Cell key={s.name} fill={s.color} />
               ))}
+              {showValues && (
+                <LabelList
+                  dataKey="value"
+                  position="outside"
+                  formatter={(value: unknown) => formatBRLShort(Number(value))}
+                  style={{ fontSize: 11, fill: '#94a3b8' }}
+                />
+              )}
             </Pie>
             <Tooltip formatter={(value) => formatBRL(Number(value))} />
           </PieChart>
@@ -212,52 +732,68 @@ export function ResumoChart() {
       case 'area':
       default:
         return (
-          <AreaChart data={series} margin={margins}>
+          <ComposedChart data={series} margin={margins}>
             {grid}
             {xAxis}
             {yAxis}
             {tooltip}
             <Legend />
-            <Area type="monotone" dataKey="receitasRealizado" name="Receitas realizadas" stackId="rec" stroke={palette.receitas} fill={palette.receitas} fillOpacity={0.3} strokeWidth={2.5} dot={false} />
-            <Area type="monotone" dataKey="receitasPrevisto" name="Receitas previstas" stackId="rec" stroke={palette.receitasPrevisto} fill={palette.receitasPrevisto} fillOpacity={0.25} strokeWidth={2} strokeDasharray="5 4" dot={false} />
-            <Area type="monotone" dataKey="despesasRealizado" name="Despesas realizadas" stackId="desp" stroke={palette.despesas} fill={palette.despesas} fillOpacity={0.3} strokeWidth={2.5} dot={false} />
-            <Area type="monotone" dataKey="despesasPrevisto" name="Despesas previstas" stackId="desp" stroke={palette.despesasPrevisto} fill={palette.despesasPrevisto} fillOpacity={0.25} strokeWidth={2} strokeDasharray="5 4" dot={false} />
-          </AreaChart>
+            {recAreas}
+            {despAreas}
+            {saldoLine}
+            {avgRefLines(true)}
+          </ComposedChart>
         );
     }
   };
 
   return (
     <Card className="p-4 rounded-3xl sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
           <h2 className="font-semibold text-slate-900 dark:text-white">Evolução — receitas e despesas</h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Realizado e previsto, dos últimos meses até os próximos lançamentos.
-          </p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">{summary}</p>
         </div>
-        <div
-          role="group"
-          aria-label="Tipo de gráfico"
-          className="flex flex-wrap gap-1 rounded-2xl bg-slate-100 p-1 dark:bg-zinc-800"
+        <button
+          ref={menuButtonRef}
+          type="button"
+          data-chart-menu-toggle
+          aria-label="Opções do gráfico"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          onClick={() => {
+            if (menuOpen) {
+              setMenuOpen(false);
+              return;
+            }
+            setMenuRect(menuButtonRef.current?.getBoundingClientRect() ?? null);
+            setMenuOpen(true);
+          }}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
         >
-          {RESUMO_CHART_TYPES.map(({ id, label }) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={chartType === id}
-              onClick={() => setChartType(id)}
-              className={`rounded-full px-3 py-1 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                chartType === id
-                  ? 'bg-white text-slate-900 shadow-sm dark:bg-zinc-900 dark:text-white'
-                  : 'text-slate-500 hover:text-slate-700 dark:text-zinc-400 dark:hover:text-zinc-200'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+          <MoreVertical className="h-5 w-5" />
+        </button>
       </div>
+
+      {menuOpen && menuRect && (
+        <ChartOptionsMenu
+          anchorRect={menuRect}
+          chartType={chartType}
+          period={period}
+          show={show}
+          includeFuture={includeFuture}
+          showValues={showValues}
+          showAverage={showAverage}
+          onSelectType={setChartType}
+          onSelectPeriod={setPeriod}
+          onToggleShow={toggleShow}
+          onToggleFuture={setIncludeFuture}
+          onToggleValues={setShowValues}
+          onToggleAverage={setShowAverage}
+          onReset={resetDefaults}
+          onClose={() => setMenuOpen(false)}
+        />
+      )}
 
       {!hasData ? (
         <div className="py-6">
@@ -273,7 +809,7 @@ export function ResumoChart() {
             <ResponsiveContainer width="100%" height="100%">
               {renderChart()}
             </ResponsiveContainer>
-            {chartType === 'rosca' && (
+            {chartType === 'rosca' && show.saldo && (
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
                 <span className="text-xs text-slate-500 dark:text-slate-400">Saldo no período</span>
                 <span className="text-lg font-bold text-accent-deep">

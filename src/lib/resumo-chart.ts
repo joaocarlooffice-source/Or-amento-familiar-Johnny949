@@ -67,6 +67,137 @@ export function saveResumoChartType(type: ResumoChartType): void {
   }
 }
 
+/** Período do gráfico do Resumo: os últimos N meses até o último mês com lançamentos, ou tudo. */
+export type ResumoChartPeriod = '6' | '12' | '24' | 'tudo';
+
+export const RESUMO_CHART_PERIODS: { id: ResumoChartPeriod; label: string }[] = [
+  { id: '6', label: '6 meses' },
+  { id: '12', label: '12 meses' },
+  { id: '24', label: '24 meses' },
+  { id: 'tudo', label: 'Tudo' },
+];
+
+export const RESUMO_CHART_PERIOD_KEY = 'orcamento-familiar:resumo-chart-period';
+
+/** Padrão: 24 meses — mostra tudo o que o João tem hoje, sem corte. */
+export const DEFAULT_RESUMO_CHART_PERIOD: ResumoChartPeriod = '24';
+
+function isResumoChartPeriod(value: unknown): value is ResumoChartPeriod {
+  return typeof value === 'string' && RESUMO_CHART_PERIODS.some((p) => p.id === value);
+}
+
+export function loadResumoChartPeriod(): ResumoChartPeriod {
+  try {
+    const raw = localStorage.getItem(RESUMO_CHART_PERIOD_KEY);
+    if (isResumoChartPeriod(raw)) return raw;
+  } catch {
+    // armazenamento indisponível — segue com o padrão
+  }
+  return DEFAULT_RESUMO_CHART_PERIOD;
+}
+
+export function saveResumoChartPeriod(period: ResumoChartPeriod): void {
+  try {
+    localStorage.setItem(RESUMO_CHART_PERIOD_KEY, period);
+  } catch {
+    // armazenamento indisponível — segue sem salvar
+  }
+}
+
+/** Séries visíveis no gráfico do Resumo. */
+export interface ResumoChartShow {
+  receitas: boolean;
+  despesas: boolean;
+  saldo: boolean;
+}
+
+export const DEFAULT_RESUMO_CHART_SHOW: ResumoChartShow = { receitas: true, despesas: true, saldo: true };
+
+export const RESUMO_CHART_SHOW_KEY = 'orcamento-familiar:resumo-chart-show';
+
+export function loadResumoChartShow(): ResumoChartShow {
+  try {
+    const raw = localStorage.getItem(RESUMO_CHART_SHOW_KEY);
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        const p = parsed as Partial<ResumoChartShow>;
+        return {
+          receitas: p.receitas !== false,
+          despesas: p.despesas !== false,
+          saldo: p.saldo !== false,
+        };
+      }
+    }
+  } catch {
+    // armazenamento indisponível — segue com o padrão
+  }
+  return DEFAULT_RESUMO_CHART_SHOW;
+}
+
+export function saveResumoChartShow(show: ResumoChartShow): void {
+  try {
+    localStorage.setItem(RESUMO_CHART_SHOW_KEY, JSON.stringify(show));
+  } catch {
+    // armazenamento indisponível — segue sem salvar
+  }
+}
+
+function loadStoredBoolean(key: string, fallback: boolean): boolean {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === '0') return false;
+    if (raw === '1') return true;
+  } catch {
+    // armazenamento indisponível — segue com o padrão
+  }
+  return fallback;
+}
+
+function saveStoredBoolean(key: string, value: boolean): void {
+  try {
+    localStorage.setItem(key, value ? '1' : '0');
+  } catch {
+    // armazenamento indisponível — segue sem salvar
+  }
+}
+
+/** Incluir meses futuros (previsto) no gráfico. Padrão: ligado. */
+export const RESUMO_CHART_FUTURE_KEY = 'orcamento-familiar:resumo-chart-future';
+export const DEFAULT_RESUMO_CHART_FUTURE = true;
+
+export function loadResumoChartFuture(): boolean {
+  return loadStoredBoolean(RESUMO_CHART_FUTURE_KEY, DEFAULT_RESUMO_CHART_FUTURE);
+}
+
+export function saveResumoChartFuture(value: boolean): void {
+  saveStoredBoolean(RESUMO_CHART_FUTURE_KEY, value);
+}
+
+/** Mostrar rótulos de valor nos pontos/barras. Padrão: desligado. */
+export const RESUMO_CHART_VALUES_KEY = 'orcamento-familiar:resumo-chart-values';
+export const DEFAULT_RESUMO_CHART_VALUES = false;
+
+export function loadResumoChartValues(): boolean {
+  return loadStoredBoolean(RESUMO_CHART_VALUES_KEY, DEFAULT_RESUMO_CHART_VALUES);
+}
+
+export function saveResumoChartValues(value: boolean): void {
+  saveStoredBoolean(RESUMO_CHART_VALUES_KEY, value);
+}
+
+/** Mostrar linha tracejada com a média mensal do período visível. Padrão: desligado. */
+export const RESUMO_CHART_AVERAGE_KEY = 'orcamento-familiar:resumo-chart-average';
+export const DEFAULT_RESUMO_CHART_AVERAGE = false;
+
+export function loadResumoChartAverage(): boolean {
+  return loadStoredBoolean(RESUMO_CHART_AVERAGE_KEY, DEFAULT_RESUMO_CHART_AVERAGE);
+}
+
+export function saveResumoChartAverage(value: boolean): void {
+  saveStoredBoolean(RESUMO_CHART_AVERAGE_KEY, value);
+}
+
 function isResumoChartColors(value: unknown): value is ResumoChartColors {
   return value === 'tema' || value === 'neon';
 }
@@ -162,16 +293,20 @@ function lastDayISO(year: number, month: number): string {
 }
 
 /**
- * Série mensal do gráfico do Resumo: do mês atual 3 meses para trás até
- * o último mês com lançamentos (parcelas projetadas incluídas), no
- * máximo 12 meses no total. Transferências e ignorados ficam fora, como
- * no resto do app. O acumulado parte do saldo inicial e soma todos os
- * lançamentos até o fim de cada mês — é o saldo acumulado real, não só
- * o do período.
+ * Série mensal do gráfico do Resumo. A janela depende do período:
+ * - 'tudo': do mês atual 3 meses para trás até o último mês com
+ *   lançamentos (parcelas projetadas incluídas), sem corte;
+ * - 6, 12 ou 24: os últimos N meses terminando no último mês com
+ *   lançamentos.
+ * Com includeFuture desligado, a série vai só até o mês atual e conta
+ * só o realizado (pendente/atrasado fica fora, inclusive do acumulado).
+ * Transferências e ignorados ficam fora, como no resto do app. O
+ * acumulado parte do saldo inicial e soma todos os lançamentos até o
+ * fim de cada mês — é o saldo acumulado real, não só o do período.
  */
 export function buildResumoSeries(
   state: AppState,
-  opts?: { includeIgnored?: boolean },
+  opts?: { includeIgnored?: boolean; period?: ResumoChartPeriod; includeFuture?: boolean },
 ): ResumoMonthPoint[] {
   const now = new Date();
   const curYear = now.getFullYear();
@@ -180,15 +315,22 @@ export function buildResumoSeries(
   const valid = state.transactions.filter(
     (t) => t.type !== 'transferencia' && (opts?.includeIgnored || !t.ignored),
   );
-  // Último mês com lançamentos (nunca antes do mês atual).
+  const includeFuture = opts?.includeFuture ?? true;
+  // Último mês com lançamentos (nunca antes do mês atual). Sem os meses
+  // futuros, a série termina no mês atual.
   let lastKey = curKey;
-  for (const t of valid) {
-    const tm = txMonth(t);
-    const k = monthKey(tm.year, tm.month);
-    if (k > lastKey) lastKey = k;
+  if (includeFuture) {
+    for (const t of valid) {
+      const tm = txMonth(t);
+      const k = monthKey(tm.year, tm.month);
+      if (k > lastKey) lastKey = k;
+    }
   }
-  let startKey = curKey - 3;
-  if (lastKey - startKey + 1 > 12) startKey = lastKey - 11;
+  const period = opts?.period ?? DEFAULT_RESUMO_CHART_PERIOD;
+  // Janela do gráfico: 'tudo' começa 3 meses antes do mês atual e vai
+  // até o último mês com lançamentos, sem corte; os períodos fixos
+  // mostram os últimos N meses terminando nesse último mês.
+  const startKey = period === 'tudo' ? curKey - 3 : lastKey - Number(period) + 1;
   const sorted = [...valid].sort((a, b) => a.date.localeCompare(b.date));
   const points: ResumoMonthPoint[] = [];
   for (let k = startKey; k <= lastKey; k++) {
@@ -201,10 +343,12 @@ export function buildResumoSeries(
     const end = lastDayISO(year, month);
     for (const t of sorted) {
       if (t.date > end) break;
+      const realizado = t.status === 'pago';
+      // Sem os meses futuros, só o realizado conta (nem no acumulado).
+      if (!includeFuture && !realizado) continue;
       acumulado += t.type === 'receita' ? t.amount : -t.amount;
       const tm = txMonth(t);
       if (tm.year !== year || tm.month !== month) continue;
-      const realizado = t.status === 'pago';
       if (t.type === 'receita') {
         if (realizado) receitasRealizado += t.amount;
         else receitasPrevisto += t.amount;
