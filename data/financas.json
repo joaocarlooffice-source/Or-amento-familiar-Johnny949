@@ -854,6 +854,19 @@
       "id": "mxhfgbh8-323r9qf",
       "createdAt": "2026-12-10T10:41:47.804Z",
       "updatedAt": "2026-12-10T10:41:47.804Z"
+    },
+    {
+      "description": "Seguro do Carro",
+      "amount": 162.65,
+      "type": "despesa",
+      "categoryId": "mxcku32f-1chnjxb",
+      "owner": "eu",
+      "date": "2027-01-08",
+      "status": "pendente",
+      "account": "conta-corrente",
+      "id": "mxhfgwnz-oq04rag",
+      "createdAt": "2026-12-10T10:42:15.263Z",
+      "updatedAt": "2026-12-10T10:42:15.263Z"
     }
   ],
   "cards": [
