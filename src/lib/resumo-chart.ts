@@ -293,11 +293,10 @@ function lastDayISO(year: number, month: number): string {
 }
 
 /**
- * Série mensal do gráfico do Resumo. A janela depende do período:
- * - 'tudo': do mês atual 3 meses para trás até o último mês com
- *   lançamentos (parcelas projetadas incluídas), sem corte;
- * - 6, 12 ou 24: os últimos N meses terminando no último mês com
- *   lançamentos.
+ * Série mensal do gráfico do Resumo. A janela começa sempre 3 meses
+ * antes do mês atual, com o período definindo quantos meses no total
+ * a partir daí, limitado ao último mês com lançamentos (parcelas
+ * projetadas incluídas).
  * Com includeFuture desligado, a série vai só até o mês atual e conta
  * só o realizado (pendente/atrasado fica fora, inclusive do acumulado).
  * Transferências e ignorados ficam fora, como no resto do app. O
@@ -327,13 +326,14 @@ export function buildResumoSeries(
     }
   }
   const period = opts?.period ?? DEFAULT_RESUMO_CHART_PERIOD;
-  // Janela do gráfico: 'tudo' começa 3 meses antes do mês atual e vai
-  // até o último mês com lançamentos, sem corte; os períodos fixos
-  // mostram os últimos N meses terminando nesse último mês.
-  const startKey = period === 'tudo' ? curKey - 3 : lastKey - Number(period) + 1;
+  // Janela do gráfico: começa sempre 3 meses antes do mês atual, com o
+  // período definindo quantos meses no total a partir daí, limitado ao
+  // último mês com lançamentos.
+  const startKey = curKey - 3;
+  const endKey = period === 'tudo' ? lastKey : Math.min(startKey + Number(period) - 1, lastKey);
   const sorted = [...valid].sort((a, b) => a.date.localeCompare(b.date));
   const points: ResumoMonthPoint[] = [];
-  for (let k = startKey; k <= lastKey; k++) {
+  for (let k = startKey; k <= endKey; k++) {
     const { year, month } = keyToYearMonth(k);
     let receitasRealizado = 0;
     let receitasPrevisto = 0;
@@ -377,4 +377,13 @@ export function buildResumoSeries(
     });
   }
   return points;
+}
+
+/** Rótulo "Período de: mmm/aaaa a mmm/aaaa" da janela visível do gráfico. */
+export function formatResumoPeriodRange(points: ResumoMonthPoint[]): string {
+  if (points.length === 0) return 'Período de: —';
+  const first = points[0];
+  const last = points[points.length - 1];
+  const fmt = (p: ResumoMonthPoint) => `${MONTHS_SHORT[p.month - 1].toLowerCase()}/${p.year}`;
+  return `Período de: ${fmt(first)} a ${fmt(last)}`;
 }

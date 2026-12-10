@@ -34,6 +34,7 @@ import { formatBRL, formatBRLShort } from '../lib/format';
 import { safeAreaBottom } from '../lib/safe-area';
 import {
   buildResumoSeries,
+  formatResumoPeriodRange,
   DEFAULT_RESUMO_CHART_AVERAGE,
   DEFAULT_RESUMO_CHART_FUTURE,
   DEFAULT_RESUMO_CHART_PERIOD,
@@ -753,6 +754,7 @@ export function ResumoChart() {
         <div className="min-w-0">
           <h2 className="font-semibold text-slate-900 dark:text-white">Evolução — receitas e despesas</h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">{summary}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">{formatResumoPeriodRange(series)}</p>
         </div>
         <button
           ref={menuButtonRef}
