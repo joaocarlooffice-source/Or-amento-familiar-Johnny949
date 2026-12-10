@@ -34,7 +34,12 @@ import { formatBRL, formatBRLShort } from '../lib/format';
 import { safeAreaBottom } from '../lib/safe-area';
 import {
   buildResumoSeries,
+  formatResumoCustomRange,
   formatResumoPeriodRange,
+  keyToYearMonth,
+  loadResumoChartCustomRange,
+  monthKeyToISO,
+  resumoChartDataBounds,
   DEFAULT_RESUMO_CHART_AVERAGE,
   DEFAULT_RESUMO_CHART_FUTURE,
   DEFAULT_RESUMO_CHART_PERIOD,
@@ -51,15 +56,18 @@ import {
   RESUMO_CHART_PERIODS,
   RESUMO_CHART_TYPES,
   saveResumoChartAverage,
+  saveResumoChartCustomRange,
   saveResumoChartFuture,
   saveResumoChartPeriod,
   saveResumoChartShow,
   saveResumoChartType,
   saveResumoChartValues,
+  type ResumoChartCustomRange,
   type ResumoChartPeriod,
   type ResumoChartShow,
   type ResumoChartType,
 } from '../lib/resumo-chart';
+import { MONTHS_SHORT } from '../types/index.js';
 import { Money } from './ui/Money';
 import { Card } from './ui/Card';
 import { EmptyState } from './ui/EmptyState';
@@ -148,12 +156,16 @@ function ChartOptionsMenu({
   anchorRect,
   chartType,
   period,
+  customRange,
+  dataBounds,
+  currentRange,
   show,
   includeFuture,
   showValues,
   showAverage,
   onSelectType,
   onSelectPeriod,
+  onApplyCustomRange,
   onToggleShow,
   onToggleFuture,
   onToggleValues,
@@ -164,12 +176,16 @@ function ChartOptionsMenu({
   anchorRect: DOMRect;
   chartType: ResumoChartType;
   period: ResumoChartPeriod;
+  customRange: ResumoChartCustomRange | null;
+  dataBounds: { firstKey: number; lastKey: number };
+  currentRange: ResumoChartCustomRange;
   show: ResumoChartShow;
   includeFuture: boolean;
   showValues: boolean;
   showAverage: boolean;
   onSelectType: (type: ResumoChartType) => void;
   onSelectPeriod: (period: ResumoChartPeriod) => void;
+  onApplyCustomRange: (range: ResumoChartCustomRange) => void;
   onToggleShow: (key: keyof ResumoChartShow) => void;
   onToggleFuture: (next: boolean) => void;
   onToggleValues: (next: boolean) => void;
@@ -178,21 +194,33 @@ function ChartOptionsMenu({
   onClose: () => void;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
+  // Painel "Período de:" aberto por cima do menu (não fecha o menu).
+  const [periodPanelOpen, setPeriodPanelOpen] = useState(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key !== 'Escape') return;
+      // Esc fecha primeiro a caixinha do período, depois o menu.
+      if (periodPanelOpen) {
+        setPeriodPanelOpen(false);
+        return;
+      }
+      onClose();
     };
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as HTMLElement;
       // O botão ⋮ (data-chart-menu-toggle) não conta como "fora".
       if (target.closest?.('[data-chart-menu-toggle]')) return;
+      // Cliques dentro da caixinha do período não fecham o menu.
+      if (target.closest?.('[data-chart-period-panel]')) return;
       if (panelRef.current?.contains(e.target as Node)) return;
       onClose();
     };
     const onScroll = (e: Event) => {
-      // A rolagem dentro do próprio painel não fecha o menu.
+      // A rolagem dentro do próprio painel não fecha o menu — nem a
+      // rolagem dentro da caixinha do período.
       if (panelRef.current?.contains(e.target as Node)) return;
+      if ((e.target as HTMLElement | null)?.closest?.('[data-chart-period-panel]')) return;
       onClose();
     };
     window.addEventListener('keydown', onKey);
@@ -203,7 +231,7 @@ function ChartOptionsMenu({
       window.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('scroll', onScroll, true);
     };
-  }, [onClose]);
+  }, [onClose, periodPanelOpen]);
 
   // O menu é alto (~560px); o teto garante que ele caiba na tela e a
   // rolagem interna cobre o resto em telas pequenas.
@@ -213,7 +241,7 @@ function ChartOptionsMenu({
   );
   const left = Math.max(8, Math.min(anchorRect.right - 280, window.innerWidth - 288));
 
-  return createPortal(
+  const menu = createPortal(
     <div
       ref={panelRef}
       role="menu"
@@ -248,6 +276,13 @@ function ChartOptionsMenu({
             }}
           />
         ))}
+        <MenuOption
+          label={
+            customRange ? `Período de: ${formatResumoCustomRange(customRange)}` : 'Período de:'
+          }
+          selected={period === 'personalizado'}
+          onClick={() => setPeriodPanelOpen(true)}
+        />
       </MenuSection>
 
       <div className="mx-2 border-t border-slate-100 dark:border-zinc-800" />
@@ -290,6 +325,170 @@ function ChartOptionsMenu({
           className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-left text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:text-zinc-200 dark:hover:bg-zinc-800"
         >
           <RotateCcw className="h-4 w-4 text-slate-400" /> Restaurar padrão
+        </button>
+      </div>
+    </div>,
+    document.body,
+  );
+  // A caixinha "Período de:" abre por cima do menu; aplicar fecha as
+  // duas, cancelar volta só para o menu (o intervalo guardado fica).
+  const periodPanel = periodPanelOpen ? (
+    <PeriodPickerPanel
+      menuTop={top}
+      menuLeft={left}
+      bounds={dataBounds}
+      initial={period === 'personalizado' && customRange ? customRange : currentRange}
+      onApply={(range) => {
+        onApplyCustomRange(range);
+        setPeriodPanelOpen(false);
+        onClose();
+      }}
+      onCancel={() => setPeriodPanelOpen(false)}
+    />
+  ) : null;
+  return (
+    <>
+      {menu}
+      {periodPanel}
+    </>
+  );
+}
+
+// ── Painel "Período de:" (intervalo personalizado) ─────────────────────────
+// Segunda caixinha por cima do menu ⋮, com dois seletores de mês/ano
+// ("De:" e "Até:") e os botões Aplicar e Cancelar. Fica no mesmo lugar
+// do menu (cobrindo-o) e com zIndex maior; o menu ignora cliques dentro
+// dele, e o Esc fecha primeiro o painel, depois o menu. Os seletores são
+// <select> nativos (o seletor próprio do app abriria o painel dele por
+// baixo desta caixinha).
+
+function PeriodPickerPanel({
+  menuTop,
+  menuLeft,
+  bounds,
+  initial,
+  onApply,
+  onCancel,
+}: {
+  menuTop: number;
+  menuLeft: number;
+  bounds: { firstKey: number; lastKey: number };
+  initial: ResumoChartCustomRange;
+  onApply: (range: ResumoChartCustomRange) => void;
+  onCancel: () => void;
+}) {
+  const parseISO = (iso: string) => {
+    const [y, m] = iso.split('-').map(Number);
+    return { year: y, month: m };
+  };
+  const from0 = parseISO(initial.from);
+  const to0 = parseISO(initial.to);
+  const [fromYear, setFromYear] = useState(from0.year);
+  const [fromMonth, setFromMonth] = useState(from0.month);
+  const [toYear, setToYear] = useState(to0.year);
+  const [toMonth, setToMonth] = useState(to0.month);
+
+  const { year: minYear } = keyToYearMonth(bounds.firstKey);
+  const { year: maxYear } = keyToYearMonth(bounds.lastKey);
+  const years: number[] = [];
+  for (let y = minYear; y <= maxYear; y++) years.push(y);
+
+  const fromKey = fromYear * 12 + (fromMonth - 1);
+  const toKey = toYear * 12 + (toMonth - 1);
+  const valid = fromKey <= toKey;
+  const iso = (y: number, m: number) => `${y}-${String(m).padStart(2, '0')}`;
+
+  // Na tela estreita, a caixinha não pode sair da tela para a direita.
+  const left = Math.max(8, Math.min(menuLeft, window.innerWidth - 308));
+
+  const selectClass =
+    'rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200';
+
+  return createPortal(
+    <div
+      data-chart-period-panel
+      role="dialog"
+      aria-label="Período personalizado"
+      style={{ position: 'fixed', top: menuTop, left, width: 300, zIndex: 80 }}
+      className="rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900 dark:shadow-black/60"
+    >
+      <p className="px-1 pb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-zinc-500">
+        Período de:
+      </p>
+      <div className="flex flex-col gap-2 px-1">
+        <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-zinc-200">
+          <span className="w-9 shrink-0">De:</span>
+          <select
+            aria-label="Mês inicial"
+            value={fromMonth}
+            onChange={(e) => setFromMonth(Number(e.target.value))}
+            className={`${selectClass} min-w-0 flex-1`}
+          >
+            {MONTHS_SHORT.map((name, i) => (
+              <option key={name} value={i + 1}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Ano inicial"
+            value={fromYear}
+            onChange={(e) => setFromYear(Number(e.target.value))}
+            className={`${selectClass} w-[76px] shrink-0`}
+          >
+            {years.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-zinc-200">
+          <span className="w-9 shrink-0">Até:</span>
+          <select
+            aria-label="Mês final"
+            value={toMonth}
+            onChange={(e) => setToMonth(Number(e.target.value))}
+            className={`${selectClass} min-w-0 flex-1`}
+          >
+            {MONTHS_SHORT.map((name, i) => (
+              <option key={name} value={i + 1}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Ano final"
+            value={toYear}
+            onChange={(e) => setToYear(Number(e.target.value))}
+            className={`${selectClass} w-[76px] shrink-0`}
+          >
+            {years.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+        </label>
+        {!valid && (
+          <p className="text-xs text-red-500">A data inicial precisa ser anterior à final.</p>
+        )}
+      </div>
+      <div className="mt-3 flex gap-2 px-1 pb-1">
+        <button
+          type="button"
+          disabled={!valid}
+          onClick={() => onApply({ from: iso(fromYear, fromMonth), to: iso(toYear, toMonth) })}
+          className="flex-1 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60"
+        >
+          Aplicar
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="flex-1 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+        >
+          Cancelar
         </button>
       </div>
     </div>,
@@ -342,6 +541,9 @@ export function ResumoChart() {
   const { state, accent, chartColors } = useApp();
   const [chartType, setChartTypeState] = useState<ResumoChartType>(loadResumoChartType);
   const [period, setPeriodState] = useState<ResumoChartPeriod>(loadResumoChartPeriod);
+  const [customRange, setCustomRangeState] = useState<ResumoChartCustomRange | null>(
+    loadResumoChartCustomRange,
+  );
   const [show, setShowState] = useState<ResumoChartShow>(loadResumoChartShow);
   const [includeFuture, setIncludeFutureState] = useState<boolean>(loadResumoChartFuture);
   const [showValues, setShowValuesState] = useState<boolean>(loadResumoChartValues);
@@ -358,6 +560,17 @@ export function ResumoChart() {
   const setPeriod = (next: ResumoChartPeriod) => {
     setPeriodState(next);
     saveResumoChartPeriod(next);
+  };
+
+  const setCustomRange = (range: ResumoChartCustomRange) => {
+    setCustomRangeState(range);
+    saveResumoChartCustomRange(range);
+  };
+
+  /** Aplicar o "Período de:" — guarda o intervalo e ativa o personalizado. */
+  const applyCustomRange = (range: ResumoChartCustomRange) => {
+    setCustomRange(range);
+    setPeriod('personalizado');
   };
 
   const toggleShow = (key: keyof ResumoChartShow) => {
@@ -393,11 +606,26 @@ export function ResumoChart() {
   };
 
   const series = useMemo(
-    () => buildResumoSeries(state, { period, includeFuture }),
-    [state, period, includeFuture],
+    () => buildResumoSeries(state, { period, includeFuture, customRange: customRange ?? undefined }),
+    [state, period, includeFuture, customRange],
   );
   const palette = useMemo(() => resumoChartPalette(chartColors, accent), [chartColors, accent]);
   const hasData = series.some((p) => p.receitas > 0 || p.despesas > 0);
+
+  /** Limites do seletor "Período de:" (primeiro ao último mês com lançamentos). */
+  const dataBounds = useMemo(() => resumoChartDataBounds(state), [state]);
+
+  /** Janela exibida hoje — rascunho inicial da caixinha "Período de:". */
+  const seriesRange: ResumoChartCustomRange = useMemo(
+    () =>
+      series.length > 0
+        ? { from: series[0].key, to: series[series.length - 1].key }
+        : {
+            from: monthKeyToISO(dataBounds.firstKey),
+            to: monthKeyToISO(dataBounds.lastKey),
+          },
+    [series, dataBounds],
+  );
 
   /** Média mensal de receitas e despesas do período visível. */
   const averages = useMemo(() => {
@@ -446,7 +674,10 @@ export function ResumoChart() {
 
   /** Linha da seleção atual, abaixo do título (ex.: "Área · 24 meses · Receitas e despesas"). */
   const typeLabel = RESUMO_CHART_TYPES.find((t) => t.id === chartType)?.label ?? 'Área';
-  const periodLabel = RESUMO_CHART_PERIODS.find((p) => p.id === period)?.label ?? '24 meses';
+  const periodLabel =
+    period === 'personalizado'
+      ? 'Personalizado'
+      : RESUMO_CHART_PERIODS.find((p) => p.id === period)?.label ?? '24 meses';
   const shownNames = [
     show.receitas ? 'Receitas' : null,
     show.despesas ? 'despesas' : null,
@@ -823,12 +1054,16 @@ export function ResumoChart() {
           anchorRect={menuRect}
           chartType={chartType}
           period={period}
+          customRange={customRange}
+          dataBounds={dataBounds}
+          currentRange={seriesRange}
           show={show}
           includeFuture={includeFuture}
           showValues={showValues}
           showAverage={showAverage}
           onSelectType={setChartType}
           onSelectPeriod={setPeriod}
+          onApplyCustomRange={applyCustomRange}
           onToggleShow={toggleShow}
           onToggleFuture={setIncludeFuture}
           onToggleValues={setShowValues}
