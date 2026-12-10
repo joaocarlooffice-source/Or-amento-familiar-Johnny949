@@ -893,6 +893,19 @@
       "id": "mxhfq8m5-ctgh8eg",
       "createdAt": "2026-12-10T10:49:30.653Z",
       "updatedAt": "2026-12-10T10:49:30.653Z"
+    },
+    {
+      "description": "Faculdade João",
+      "amount": 1171,
+      "type": "despesa",
+      "categoryId": "mxcku32f-hp4qxgx",
+      "owner": "conjuge",
+      "date": "2027-01-08",
+      "status": "pendente",
+      "account": "conta-corrente",
+      "id": "mxhfr5k1-9p8pj9n",
+      "createdAt": "2026-12-10T10:50:13.345Z",
+      "updatedAt": "2026-12-10T10:50:13.345Z"
     }
   ],
   "cards": [
