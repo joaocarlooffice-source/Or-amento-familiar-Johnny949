@@ -1085,6 +1085,946 @@
       "id": "mxhg1klt-m09or7z",
       "createdAt": "2026-12-10T10:58:19.409Z",
       "updatedAt": "2026-12-10T10:58:19.409Z"
+    },
+    {
+      "id": "mxhxgydn-kayyc0i",
+      "description": "MERCADOLIVRE*MERC",
+      "amount": 150.6,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-02-21",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Parcela 3 de 15 · compra original em 21/11/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 15,
+        "installmentNumber": 3,
+        "groupId": "fatura-mercadolivre-merc-15060-15x"
+      }
+    },
+    {
+      "id": "mxhxgydn-v8syvlb",
+      "description": "MERCADOLIVRE*MERC",
+      "amount": 150.6,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-03-21",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Parcela 4 de 15 · compra original em 21/11/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 15,
+        "installmentNumber": 4,
+        "groupId": "fatura-mercadolivre-merc-15060-15x"
+      }
+    },
+    {
+      "id": "mxhxgydn-ekfym76",
+      "description": "MERCADOLIVRE*MERC",
+      "amount": 150.6,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-04-21",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Parcela 5 de 15 · compra original em 21/11/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 15,
+        "installmentNumber": 5,
+        "groupId": "fatura-mercadolivre-merc-15060-15x"
+      }
+    },
+    {
+      "id": "mxhxgydn-l94hna8",
+      "description": "MERCADOLIVRE*MERC",
+      "amount": 150.6,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-05-21",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Parcela 6 de 15 · compra original em 21/11/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 15,
+        "installmentNumber": 6,
+        "groupId": "fatura-mercadolivre-merc-15060-15x"
+      }
+    },
+    {
+      "id": "mxhxgydn-atcafw9",
+      "description": "MERCADOLIVRE*MERC",
+      "amount": 150.6,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-06-21",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Parcela 7 de 15 · compra original em 21/11/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 15,
+        "installmentNumber": 7,
+        "groupId": "fatura-mercadolivre-merc-15060-15x"
+      }
+    },
+    {
+      "id": "mxhxgydn-6cuc6yv",
+      "description": "MERCADOLIVRE*MERC",
+      "amount": 150.6,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-07-21",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Parcela 8 de 15 · compra original em 21/11/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 15,
+        "installmentNumber": 8,
+        "groupId": "fatura-mercadolivre-merc-15060-15x"
+      }
+    },
+    {
+      "id": "mxhxgydn-o1qnubw",
+      "description": "MERCADOLIVRE*MERC",
+      "amount": 150.6,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-08-21",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Parcela 9 de 15 · compra original em 21/11/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 15,
+        "installmentNumber": 9,
+        "groupId": "fatura-mercadolivre-merc-15060-15x"
+      }
+    },
+    {
+      "id": "mxhxgydn-o205gs1",
+      "description": "MERCADOLIVRE*MERC",
+      "amount": 150.6,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-09-21",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Parcela 10 de 15 · compra original em 21/11/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 15,
+        "installmentNumber": 10,
+        "groupId": "fatura-mercadolivre-merc-15060-15x"
+      }
+    },
+    {
+      "id": "mxhxgydn-azbf1fi",
+      "description": "MERCADOLIVRE*MERC",
+      "amount": 150.6,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-10-21",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Parcela 11 de 15 · compra original em 21/11/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 15,
+        "installmentNumber": 11,
+        "groupId": "fatura-mercadolivre-merc-15060-15x"
+      }
+    },
+    {
+      "id": "mxhxgydn-sw8q972",
+      "description": "MERCADOLIVRE*MERC",
+      "amount": 150.6,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-11-21",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Parcela 12 de 15 · compra original em 21/11/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 15,
+        "installmentNumber": 12,
+        "groupId": "fatura-mercadolivre-merc-15060-15x"
+      }
+    },
+    {
+      "id": "mxhxgydn-7oaj12z",
+      "description": "MERCADOLIVRE*MERC",
+      "amount": 150.6,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-12-21",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Parcela 13 de 15 · compra original em 21/11/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 15,
+        "installmentNumber": 13,
+        "groupId": "fatura-mercadolivre-merc-15060-15x"
+      }
+    },
+    {
+      "id": "mxhxgydn-4gepvmb",
+      "description": "MERCADOLIVRE*MERC",
+      "amount": 150.6,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2028-01-21",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Parcela 14 de 15 · compra original em 21/11/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 15,
+        "installmentNumber": 14,
+        "groupId": "fatura-mercadolivre-merc-15060-15x"
+      }
+    },
+    {
+      "id": "mxhxgydn-tsc8cwi",
+      "description": "MERCADOLIVRE*MERC",
+      "amount": 150.6,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2028-02-21",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Parcela 15 de 15 · compra original em 21/11/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 15,
+        "installmentNumber": 15,
+        "groupId": "fatura-mercadolivre-merc-15060-15x"
+      }
+    },
+    {
+      "id": "mxhxgydn-9jayumn",
+      "description": "JIM.COM ESCOLA DE",
+      "amount": 102.66,
+      "type": "despesa",
+      "categoryId": "cat-educacao",
+      "owner": "eu",
+      "date": "2027-02-09",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Parcela 3 de 6 · compra original em 09/11/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 6,
+        "installmentNumber": 3,
+        "groupId": "fatura-jim-com-escola-de-10266-6x"
+      }
+    },
+    {
+      "id": "mxhxgydn-n9l7ny5",
+      "description": "JIM.COM ESCOLA DE",
+      "amount": 102.66,
+      "type": "despesa",
+      "categoryId": "cat-educacao",
+      "owner": "eu",
+      "date": "2027-03-09",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Parcela 4 de 6 · compra original em 09/11/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 6,
+        "installmentNumber": 4,
+        "groupId": "fatura-jim-com-escola-de-10266-6x"
+      }
+    },
+    {
+      "id": "mxhxgydn-w496fbe",
+      "description": "JIM.COM ESCOLA DE",
+      "amount": 102.66,
+      "type": "despesa",
+      "categoryId": "cat-educacao",
+      "owner": "eu",
+      "date": "2027-04-09",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Parcela 5 de 6 · compra original em 09/11/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 6,
+        "installmentNumber": 5,
+        "groupId": "fatura-jim-com-escola-de-10266-6x"
+      }
+    },
+    {
+      "id": "mxhxgydn-kc6rac1",
+      "description": "JIM.COM ESCOLA DE",
+      "amount": 102.66,
+      "type": "despesa",
+      "categoryId": "cat-educacao",
+      "owner": "eu",
+      "date": "2027-05-09",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Parcela 6 de 6 · compra original em 09/11/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 6,
+        "installmentNumber": 6,
+        "groupId": "fatura-jim-com-escola-de-10266-6x"
+      }
+    },
+    {
+      "id": "mxhxgydn-npt9ucw",
+      "description": "SHEIN",
+      "amount": 118.24,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-02-19",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Parcela 4 de 6 · compra original em 19/10/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 6,
+        "installmentNumber": 4,
+        "groupId": "fatura-shein-11824-6x"
+      }
+    },
+    {
+      "id": "mxhxgydo-qk3bhdw",
+      "description": "SHEIN",
+      "amount": 118.24,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-03-19",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Parcela 5 de 6 · compra original em 19/10/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 6,
+        "installmentNumber": 5,
+        "groupId": "fatura-shein-11824-6x"
+      }
+    },
+    {
+      "id": "mxhxgydo-kdd9li8",
+      "description": "SHEIN",
+      "amount": 118.24,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-04-19",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Parcela 6 de 6 · compra original em 19/10/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 6,
+        "installmentNumber": 6,
+        "groupId": "fatura-shein-11824-6x"
+      }
+    },
+    {
+      "id": "mxhxgydo-yh1naia",
+      "description": "Shopee",
+      "amount": 67.28,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-02-28",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Parcela 6 de 8 · compra original em 28/08/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 8,
+        "installmentNumber": 6,
+        "groupId": "fatura-shopee-6728-8x"
+      }
+    },
+    {
+      "id": "mxhxgydo-x21pchb",
+      "description": "Shopee",
+      "amount": 67.28,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-03-28",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Parcela 7 de 8 · compra original em 28/08/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 8,
+        "installmentNumber": 7,
+        "groupId": "fatura-shopee-6728-8x"
+      }
+    },
+    {
+      "id": "mxhxgydo-dvuhiuk",
+      "description": "Shopee",
+      "amount": 67.28,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-04-28",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Parcela 8 de 8 · compra original em 28/08/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 8,
+        "installmentNumber": 8,
+        "groupId": "fatura-shopee-6728-8x"
+      }
+    },
+    {
+      "id": "mxhxgydo-5e9psvc",
+      "description": "Mercado Livre",
+      "amount": 27.2,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-02-10",
+      "status": "pendente",
+      "cardId": "mxg5hn4d-2vbubeu",
+      "notes": "Parcela 8 de 8 · compra original em 10/06/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 8,
+        "installmentNumber": 8,
+        "groupId": "fatura-mercado-livre-2720-8x"
+      }
+    },
+    {
+      "id": "mxhxgydo-rbdd7zs",
+      "description": "Amazonmktplc*Trfdistri",
+      "amount": 180.89,
+      "type": "despesa",
+      "categoryId": "cat-outros-eventuais",
+      "owner": "eu",
+      "date": "2027-02-03",
+      "status": "pendente",
+      "cardId": "mxg5hn43-c2q89mo",
+      "notes": "Parcela 12 de 12 · compra original em 03/01/2027",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 12,
+        "installmentNumber": 12,
+        "groupId": "fatura-amazonmktplc-trfdistri-18089-12x"
+      }
+    },
+    {
+      "id": "mxhxgydo-kk9b665",
+      "description": "Decolar D - NuPay",
+      "amount": 114.2,
+      "type": "despesa",
+      "categoryId": "cat-viagem",
+      "owner": "eu",
+      "date": "2027-02-19",
+      "status": "pendente",
+      "cardId": "mxg5hn43-c2q89mo",
+      "notes": "Parcela 14 de 24 · compra original em 19/12/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 24,
+        "installmentNumber": 14,
+        "groupId": "fatura-decolar-d-nupay-11420-24x"
+      }
+    },
+    {
+      "id": "mxhxgydo-21fe5k2",
+      "description": "Decolar D - NuPay",
+      "amount": 114.2,
+      "type": "despesa",
+      "categoryId": "cat-viagem",
+      "owner": "eu",
+      "date": "2027-03-19",
+      "status": "pendente",
+      "cardId": "mxg5hn43-c2q89mo",
+      "notes": "Parcela 15 de 24 · compra original em 19/12/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 24,
+        "installmentNumber": 15,
+        "groupId": "fatura-decolar-d-nupay-11420-24x"
+      }
+    },
+    {
+      "id": "mxhxgydo-yszzw35",
+      "description": "Decolar D - NuPay",
+      "amount": 114.2,
+      "type": "despesa",
+      "categoryId": "cat-viagem",
+      "owner": "eu",
+      "date": "2027-04-19",
+      "status": "pendente",
+      "cardId": "mxg5hn43-c2q89mo",
+      "notes": "Parcela 16 de 24 · compra original em 19/12/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 24,
+        "installmentNumber": 16,
+        "groupId": "fatura-decolar-d-nupay-11420-24x"
+      }
+    },
+    {
+      "id": "mxhxgydo-iwt4rdt",
+      "description": "Decolar D - NuPay",
+      "amount": 114.2,
+      "type": "despesa",
+      "categoryId": "cat-viagem",
+      "owner": "eu",
+      "date": "2027-05-19",
+      "status": "pendente",
+      "cardId": "mxg5hn43-c2q89mo",
+      "notes": "Parcela 17 de 24 · compra original em 19/12/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 24,
+        "installmentNumber": 17,
+        "groupId": "fatura-decolar-d-nupay-11420-24x"
+      }
+    },
+    {
+      "id": "mxhxgydo-6j4289j",
+      "description": "Decolar D - NuPay",
+      "amount": 114.2,
+      "type": "despesa",
+      "categoryId": "cat-viagem",
+      "owner": "eu",
+      "date": "2027-06-19",
+      "status": "pendente",
+      "cardId": "mxg5hn43-c2q89mo",
+      "notes": "Parcela 18 de 24 · compra original em 19/12/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 24,
+        "installmentNumber": 18,
+        "groupId": "fatura-decolar-d-nupay-11420-24x"
+      }
+    },
+    {
+      "id": "mxhxgydo-wpnvq0x",
+      "description": "Decolar D - NuPay",
+      "amount": 114.2,
+      "type": "despesa",
+      "categoryId": "cat-viagem",
+      "owner": "eu",
+      "date": "2027-07-19",
+      "status": "pendente",
+      "cardId": "mxg5hn43-c2q89mo",
+      "notes": "Parcela 19 de 24 · compra original em 19/12/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 24,
+        "installmentNumber": 19,
+        "groupId": "fatura-decolar-d-nupay-11420-24x"
+      }
+    },
+    {
+      "id": "mxhxgydo-in9ksey",
+      "description": "Decolar D - NuPay",
+      "amount": 114.2,
+      "type": "despesa",
+      "categoryId": "cat-viagem",
+      "owner": "eu",
+      "date": "2027-08-19",
+      "status": "pendente",
+      "cardId": "mxg5hn43-c2q89mo",
+      "notes": "Parcela 20 de 24 · compra original em 19/12/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 24,
+        "installmentNumber": 20,
+        "groupId": "fatura-decolar-d-nupay-11420-24x"
+      }
+    },
+    {
+      "id": "mxhxgydo-i904u0n",
+      "description": "Decolar D - NuPay",
+      "amount": 114.2,
+      "type": "despesa",
+      "categoryId": "cat-viagem",
+      "owner": "eu",
+      "date": "2027-09-19",
+      "status": "pendente",
+      "cardId": "mxg5hn43-c2q89mo",
+      "notes": "Parcela 21 de 24 · compra original em 19/12/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 24,
+        "installmentNumber": 21,
+        "groupId": "fatura-decolar-d-nupay-11420-24x"
+      }
+    },
+    {
+      "id": "mxhxgydo-s6qki75",
+      "description": "Decolar D - NuPay",
+      "amount": 114.2,
+      "type": "despesa",
+      "categoryId": "cat-viagem",
+      "owner": "eu",
+      "date": "2027-10-19",
+      "status": "pendente",
+      "cardId": "mxg5hn43-c2q89mo",
+      "notes": "Parcela 22 de 24 · compra original em 19/12/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 24,
+        "installmentNumber": 22,
+        "groupId": "fatura-decolar-d-nupay-11420-24x"
+      }
+    },
+    {
+      "id": "mxhxgydo-u2ck8lt",
+      "description": "Decolar D - NuPay",
+      "amount": 114.2,
+      "type": "despesa",
+      "categoryId": "cat-viagem",
+      "owner": "eu",
+      "date": "2027-11-19",
+      "status": "pendente",
+      "cardId": "mxg5hn43-c2q89mo",
+      "notes": "Parcela 23 de 24 · compra original em 19/12/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 24,
+        "installmentNumber": 23,
+        "groupId": "fatura-decolar-d-nupay-11420-24x"
+      }
+    },
+    {
+      "id": "mxhxgydo-r3vrv3b",
+      "description": "Decolar D - NuPay",
+      "amount": 114.2,
+      "type": "despesa",
+      "categoryId": "cat-viagem",
+      "owner": "eu",
+      "date": "2027-12-19",
+      "status": "pendente",
+      "cardId": "mxg5hn43-c2q89mo",
+      "notes": "Parcela 24 de 24 · compra original em 19/12/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 24,
+        "installmentNumber": 24,
+        "groupId": "fatura-decolar-d-nupay-11420-24x"
+      }
+    },
+    {
+      "id": "mxhxgydo-ymjx9fv",
+      "description": "Pix no Crédito",
+      "amount": 655.4,
+      "type": "despesa",
+      "categoryId": "cat-financiamento-parcelas",
+      "owner": "eu",
+      "date": "2027-02-19",
+      "status": "pendente",
+      "cardId": "mxg5hn43-c2q89mo",
+      "notes": "Parcela 5 de 12 · compra original em 19/12/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 12,
+        "installmentNumber": 5,
+        "groupId": "fatura-pix-no-cr-dito-65540-12x"
+      }
+    },
+    {
+      "id": "mxhxgydo-uzxwwqn",
+      "description": "Pix no Crédito",
+      "amount": 655.4,
+      "type": "despesa",
+      "categoryId": "cat-financiamento-parcelas",
+      "owner": "eu",
+      "date": "2027-03-19",
+      "status": "pendente",
+      "cardId": "mxg5hn43-c2q89mo",
+      "notes": "Parcela 6 de 12 · compra original em 19/12/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 12,
+        "installmentNumber": 6,
+        "groupId": "fatura-pix-no-cr-dito-65540-12x"
+      }
+    },
+    {
+      "id": "mxhxgydo-v0s73gl",
+      "description": "Pix no Crédito",
+      "amount": 655.4,
+      "type": "despesa",
+      "categoryId": "cat-financiamento-parcelas",
+      "owner": "eu",
+      "date": "2027-04-19",
+      "status": "pendente",
+      "cardId": "mxg5hn43-c2q89mo",
+      "notes": "Parcela 7 de 12 · compra original em 19/12/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 12,
+        "installmentNumber": 7,
+        "groupId": "fatura-pix-no-cr-dito-65540-12x"
+      }
+    },
+    {
+      "id": "mxhxgydo-hjmjevr",
+      "description": "Pix no Crédito",
+      "amount": 655.4,
+      "type": "despesa",
+      "categoryId": "cat-financiamento-parcelas",
+      "owner": "eu",
+      "date": "2027-05-19",
+      "status": "pendente",
+      "cardId": "mxg5hn43-c2q89mo",
+      "notes": "Parcela 8 de 12 · compra original em 19/12/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 12,
+        "installmentNumber": 8,
+        "groupId": "fatura-pix-no-cr-dito-65540-12x"
+      }
+    },
+    {
+      "id": "mxhxgydo-6ucbnrz",
+      "description": "Pix no Crédito",
+      "amount": 655.4,
+      "type": "despesa",
+      "categoryId": "cat-financiamento-parcelas",
+      "owner": "eu",
+      "date": "2027-06-19",
+      "status": "pendente",
+      "cardId": "mxg5hn43-c2q89mo",
+      "notes": "Parcela 9 de 12 · compra original em 19/12/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 12,
+        "installmentNumber": 9,
+        "groupId": "fatura-pix-no-cr-dito-65540-12x"
+      }
+    },
+    {
+      "id": "mxhxgydo-k0k9cn3",
+      "description": "Pix no Crédito",
+      "amount": 655.4,
+      "type": "despesa",
+      "categoryId": "cat-financiamento-parcelas",
+      "owner": "eu",
+      "date": "2027-07-19",
+      "status": "pendente",
+      "cardId": "mxg5hn43-c2q89mo",
+      "notes": "Parcela 10 de 12 · compra original em 19/12/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 12,
+        "installmentNumber": 10,
+        "groupId": "fatura-pix-no-cr-dito-65540-12x"
+      }
+    },
+    {
+      "id": "mxhxgydo-e23gldm",
+      "description": "Pix no Crédito",
+      "amount": 655.4,
+      "type": "despesa",
+      "categoryId": "cat-financiamento-parcelas",
+      "owner": "eu",
+      "date": "2027-08-19",
+      "status": "pendente",
+      "cardId": "mxg5hn43-c2q89mo",
+      "notes": "Parcela 11 de 12 · compra original em 19/12/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 12,
+        "installmentNumber": 11,
+        "groupId": "fatura-pix-no-cr-dito-65540-12x"
+      }
+    },
+    {
+      "id": "mxhxgydo-6mby1t3",
+      "description": "Pix no Crédito",
+      "amount": 655.4,
+      "type": "despesa",
+      "categoryId": "cat-financiamento-parcelas",
+      "owner": "eu",
+      "date": "2027-09-19",
+      "status": "pendente",
+      "cardId": "mxg5hn43-c2q89mo",
+      "notes": "Parcela 12 de 12 · compra original em 19/12/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 12,
+        "installmentNumber": 12,
+        "groupId": "fatura-pix-no-cr-dito-65540-12x"
+      }
+    },
+    {
+      "id": "mxhxgydo-s8ktgvv",
+      "description": "Movida rac mcaprio largobr",
+      "amount": 249.16,
+      "type": "despesa",
+      "categoryId": "cat-transporte",
+      "owner": "casal",
+      "date": "2027-02-14",
+      "status": "pendente",
+      "cardId": "mxekllib-ptlfpk7",
+      "notes": "Parcela 4 de 6 · compra original em 14/10/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 6,
+        "installmentNumber": 4,
+        "groupId": "fatura-movida-rac-mcaprio-largobr-24916-6x"
+      }
+    },
+    {
+      "id": "mxhxgydo-t9riygj",
+      "description": "Movida rac mcaprio largobr",
+      "amount": 249.16,
+      "type": "despesa",
+      "categoryId": "cat-transporte",
+      "owner": "casal",
+      "date": "2027-03-14",
+      "status": "pendente",
+      "cardId": "mxekllib-ptlfpk7",
+      "notes": "Parcela 5 de 6 · compra original em 14/10/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 6,
+        "installmentNumber": 5,
+        "groupId": "fatura-movida-rac-mcaprio-largobr-24916-6x"
+      }
+    },
+    {
+      "id": "mxhxgydo-mupbn15",
+      "description": "Movida rac mcaprio largobr",
+      "amount": 249.16,
+      "type": "despesa",
+      "categoryId": "cat-transporte",
+      "owner": "casal",
+      "date": "2027-04-14",
+      "status": "pendente",
+      "cardId": "mxekllib-ptlfpk7",
+      "notes": "Parcela 6 de 6 · compra original em 14/10/2026",
+      "createdAt": "2026-12-10T19:06:10.000Z",
+      "updatedAt": "2026-12-10T19:06:10.000Z",
+      "recurring": {
+        "frequency": "mensal",
+        "installmentsTotal": 6,
+        "installmentNumber": 6,
+        "groupId": "fatura-movida-rac-mcaprio-largobr-24916-6x"
+      }
     }
   ],
   "cards": [
