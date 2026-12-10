@@ -24,7 +24,8 @@ export function CategoryDetail({
 }: {
   open: boolean;
   onClose: () => void;
-  categoryId: string | null;
+  /** Um id ou os ids de um grupo de mesmo nome (o detalhe soma todos). */
+  categoryId: string | string[] | null;
   year: number;
   month: number;
 }) {
@@ -33,7 +34,8 @@ export function CategoryDetail({
     () => (open && categoryId ? categoryDetail(state, categoryId, year, month) : null),
     [open, categoryId, state, year, month],
   );
-  const cat = categoryId ? state.categories.find((c) => c.id === categoryId) : undefined;
+  const firstId = Array.isArray(categoryId) ? categoryId[0] : categoryId;
+  const cat = firstId ? state.categories.find((c) => c.id === firstId) : undefined;
   const Icon = categoryIcon(cat?.icon ?? 'Tag');
   const maiorLabel = detail?.isReceita ? 'Maior receita do mês' : 'Maior despesa do mês';
 

@@ -7,6 +7,7 @@ import { monthTransactions } from '../lib/calc';
 import { groupByDate, invoiceDueMonth } from '../lib/invoice';
 import { categoryIcon } from '../lib/icons';
 import { classifySituation, situationBreakdown, todayISO, type SituationKey } from '../lib/situation';
+import { groupTxByCategoryName } from '../lib/category-detail.js';
 import {
   loadTxMonthSort,
   matchTxSearch,
@@ -108,7 +109,7 @@ export function TxMonthList({
   /** Fatia da discriminação selecionada (null = lista inteira). */
   const [slice, setSlice] = useState<SituationKey | null>(null);
   const [chartMode, setChartMode] = useState<'pizza' | 'barras'>('pizza');
-  const [detailCategoryId, setDetailCategoryId] = useState<string | null>(null);
+  const [detailCategoryId, setDetailCategoryId] = useState<string | string[] | null>(null);
   const today = todayISO();
 
   const isReceita = type === 'receita';
@@ -163,27 +164,17 @@ export function TxMonthList({
   /**
    * Por categoria: totais do mês para este tipo, sem ignorados, sem os
    * filtros de busca/titular/status — é a visão do mês, não da busca.
-   * A lista de categorias é tocável e abre o Detalhe da categoria.
+   * Agrupa por NOME (não por id): categorias duplicadas com o mesmo nome
+   * somam num só grupo, para o nome não aparecer várias vezes no gráfico
+   * e na lista. A lista de categorias é tocável e abre o Detalhe da
+   * categoria (somando todas as categorias do grupo).
    */
   const byCategory = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const t of monthTransactions(state, year, month)) {
-      if (t.type !== type || t.ignored) continue;
-      map.set(t.categoryId, (map.get(t.categoryId) ?? 0) + t.amount);
-    }
-    return [...map.entries()]
-      .map(([catId, total]) => {
-        const cat = catById.get(catId);
-        return {
-          categoryId: catId,
-          name: cat?.name ?? 'Sem categoria',
-          color: cat?.color ?? '#94a3b8',
-          icon: cat?.icon ?? 'Tag',
-          total,
-        };
-      })
-      .sort((a, b) => b.total - a.total);
-  }, [state, year, month, type, catById]);
+    const txs = monthTransactions(state, year, month).filter(
+      (t) => t.type === type && !t.ignored,
+    );
+    return groupTxByCategoryName(txs, state.categories);
+  }, [state, year, month, type]);
   const byCategoryTotal = byCategory.reduce((s, c) => s + c.total, 0);
 
   /** Entra no total do topo, conforme as chaves de pendentes/ignorados. */
@@ -667,13 +658,14 @@ export function TxMonthList({
                     paddingAngle={2}
                     strokeWidth={0}
                     onClick={(data) => {
-                      const id = (data as { payload?: { categoryId?: string } } | null)?.payload?.categoryId;
-                      if (id) setDetailCategoryId(id);
+                      const ids = (data as { payload?: { categoryIds?: string[] } } | null)?.payload
+                        ?.categoryIds;
+                      if (ids?.length) setDetailCategoryId(ids);
                     }}
                     className="cursor-pointer outline-none"
                   >
                     {byCategory.map((c) => (
-                      <Cell key={c.categoryId} fill={c.color} />
+                      <Cell key={c.name} fill={c.color} />
                     ))}
                   </Pie>
                   <Tooltip formatter={(value) => formatBRL(Number(value))} />
@@ -692,10 +684,10 @@ export function TxMonthList({
               const pct = byCategoryTotal > 0 ? (c.total / byCategoryTotal) * 100 : 0;
               const Icon = categoryIcon(c.icon);
               return (
-                <li key={c.categoryId}>
+                <li key={c.name}>
                   <button
                     type="button"
-                    onClick={() => setDetailCategoryId(c.categoryId)}
+                    onClick={() => setDetailCategoryId(c.categoryIds)}
                     className="block w-full rounded-2xl px-2 py-2 text-left transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:hover:bg-zinc-800/70"
                   >
                     <span className="flex items-center gap-3">

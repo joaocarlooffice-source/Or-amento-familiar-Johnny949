@@ -1,4 +1,4 @@
-import type { AppState, Transaction } from '../types/index.js';
+import type { AppState, Category, Transaction } from '../types/index.js';
 import { monthTransactions } from './calc.js';
 
 /**
@@ -21,13 +21,20 @@ import { monthTransactions } from './calc.js';
  *   (média e projeção ficam em 0: ainda não há realizado).
  * - "Maior" = o maior lançamento da categoria no mês (despesa ou receita,
  *   conforme o tipo da categoria).
+ * - Categorias duplicadas com o mesmo nome (ex.: "Educação" em vários ids)
+ *   somam num só grupo na lista "Por categoria" (ver groupTxByCategoryName)
+ *   e o detalhe aceita vários ids — as contas somam todas as categorias do
+ *   grupo, para o número do modal bater com o da linha clicada.
  *
  * Funções puras, testáveis sem React
  * (ver src/lib/__tests__/category-detail.test.ts).
  */
 
 export interface CategoryDetail {
+  /** Id representativo (o primeiro); os demais vão em `categoryIds`. */
   categoryId: string;
+  /** Todos os ids do grupo (um só quando não há duplicata). */
+  categoryIds: string[];
   categoryName: string;
   /** true quando a categoria é de receita (o "maior" é a maior receita). */
   isReceita: boolean;
@@ -58,17 +65,71 @@ function daysInMonth(year: number, month: number): number {
   return new Date(year, month, 0).getDate();
 }
 
+/** Grupo de categorias com o mesmo nome (categorias duplicadas somam num só grupo). */
+export interface CategoryGroup {
+  name: string;
+  total: number;
+  /** Ids de todas as categorias do grupo (o detalhe soma todas). */
+  categoryIds: string[];
+  /** Cor/ícone da categoria de maior total do grupo. */
+  color: string;
+  icon: string;
+}
+
+/**
+ * Agrupa lançamentos por NOME da categoria (não por id): o app tem
+ * categorias duplicadas com o mesmo nome (ex.: "Educação" em 3 ids) e
+ * agrupar por id mostrava o mesmo nome várias vezes na lista "Por
+ * categoria", com os percentuais divididos. Recebe os lançamentos já
+ * filtrados (mês e tipo) e devolve os grupos por total decrescente.
+ */
+export function groupTxByCategoryName(
+  txs: Transaction[],
+  categories: Category[],
+): CategoryGroup[] {
+  const catById = new Map(categories.map((c) => [c.id, c]));
+  const perId = new Map<string, number>();
+  const groups = new Map<string, CategoryGroup>();
+  for (const t of txs) {
+    const cat = catById.get(t.categoryId);
+    const name = cat?.name ?? 'Sem categoria';
+    const g = groups.get(name) ?? {
+      name,
+      total: 0,
+      categoryIds: [],
+      color: '#94a3b8',
+      icon: 'Tag',
+    };
+    g.total += t.amount;
+    if (!g.categoryIds.includes(t.categoryId)) g.categoryIds.push(t.categoryId);
+    groups.set(name, g);
+    perId.set(t.categoryId, (perId.get(t.categoryId) ?? 0) + t.amount);
+  }
+  // Cor/ícone do grupo: os da categoria de maior total dentro dele.
+  for (const g of groups.values()) {
+    let bestId = g.categoryIds[0];
+    for (const id of g.categoryIds) {
+      if ((perId.get(id) ?? 0) > (perId.get(bestId ?? '') ?? 0)) bestId = id;
+    }
+    const best = bestId ? catById.get(bestId) : undefined;
+    g.color = best?.color ?? '#94a3b8';
+    g.icon = best?.icon ?? 'Tag';
+  }
+  return [...groups.values()].sort((a, b) => b.total - a.total);
+}
+
 export function categoryDetail(
   state: AppState,
-  categoryId: string,
+  categoryId: string | string[],
   year: number,
   month: number,
   today: Date = new Date(),
 ): CategoryDetail {
-  const cat = state.categories.find((c) => c.id === categoryId);
+  const ids = Array.isArray(categoryId) ? categoryId : [categoryId];
+  const cat = state.categories.find((c) => c.id === ids[0]);
   const isReceita = cat?.kind === 'receita';
   const txs = monthTransactions(state, year, month)
-    .filter((t) => t.categoryId === categoryId && !t.ignored)
+    .filter((t) => ids.includes(t.categoryId) && !t.ignored)
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
 
   const pagos = txs.filter((t) => t.status === 'pago');
@@ -78,7 +139,7 @@ export function categoryDetail(
 
   const totalAno = state.transactions
     .filter((t) => {
-      if (t.categoryId !== categoryId || t.ignored || t.status !== 'pago') return false;
+      if (!ids.includes(t.categoryId) || t.ignored || t.status !== 'pago') return false;
       const [y] = t.date.split('-').map(Number);
       return y === year;
     })
@@ -105,7 +166,8 @@ export function categoryDetail(
   const maior = txs.length > 0 ? txs.reduce((m, t) => (t.amount > m.amount ? t : m), txs[0]) : null;
 
   return {
-    categoryId,
+    categoryId: ids[0] ?? '',
+    categoryIds: ids,
     categoryName: cat?.name ?? 'Sem categoria',
     isReceita,
     year,
