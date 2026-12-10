@@ -48,7 +48,6 @@ import {
 } from '../components/ui/AmountCalculator';
 import { GitHubSetupForm, useGithubSetupForm } from '../components/GitHubSetupForm';
 import { SyncStatusPill } from '../components/SyncStatusPill';
-import { AiSettings } from '../components/AiSettings';
 
 const inputCls =
   'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm outline-none transition focus:border-accent focus-visible:ring-2 focus-visible:ring-accent dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100';
@@ -524,9 +523,6 @@ export function Config() {
           </button>
         </div>
       </Card>
-
-      {/* (a0b) Inteligência Artificial */}
-      <AiSettings />
 
       {/* (a) Família */}
       <Card className="space-y-4 p-4 sm:p-5">

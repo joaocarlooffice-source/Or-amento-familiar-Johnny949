@@ -35,7 +35,6 @@ import { useGithubSync } from '../../lib/github-sync-contract';
 import { ACCENTS, NEON_ACCENTS, syncThemeColor } from '../../lib/theme';
 import { SyncStatusPill } from '../SyncStatusPill';
 import { QuickAddMenu, type QuickAddAnchor, type QuickAddChoice } from '../QuickAddMenu';
-import { AiChat } from '../AiChat';
 import type { PageKey } from '../../types';
 
 interface NavItem {
@@ -625,9 +624,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         onSelect={handleQuickChoice}
         anchor={quickMenuAnchor}
       />
-
-      {/* ── Assistente de IA flutuante (botão de brilho + chat) ── */}
-      <AiChat />
     </div>
   );
 }
