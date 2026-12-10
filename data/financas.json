@@ -914,11 +914,11 @@
       "categoryId": "mxcku32f-0fpd2l3",
       "owner": "casal",
       "date": "2027-01-08",
-      "status": "pago",
+      "status": "pendente",
       "account": "conta-corrente",
       "id": "mxhfxf75-89ecu8n",
       "createdAt": "2026-12-10T10:55:05.776Z",
-      "updatedAt": "2026-12-10T10:55:05.776Z"
+      "updatedAt": "2026-12-10T10:56:24.686Z"
     },
     {
       "description": "Parcela Lote",
