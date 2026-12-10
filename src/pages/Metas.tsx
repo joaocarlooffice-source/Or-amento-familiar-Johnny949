@@ -4,6 +4,7 @@ import { Minus, Pencil, PiggyBank, Plus, Target, Trash2 } from 'lucide-react';
 import { useApp } from '../store/AppContext';
 import { formatDateBR } from '../lib/format';
 import { goalForecast, totalReserva } from '../lib/calc';
+import { isGoalDone } from '../lib/tx-list';
 import { CATEGORY_COLORS } from '../data/seed-categories';
 import type { Goal } from '../types';
 import { Money } from '../components/ui/Money';
@@ -51,8 +52,14 @@ export function Metas() {
   const [editing, setEditing] = useState<Goal | 'new' | null>(null);
   const [form, setForm] = useState<GoalFormState>(EMPTY_FORM);
   const [moveAmounts, setMoveAmounts] = useState<Record<string, string>>({});
+  // Aba: realizada = valor guardado atingiu (ou passou) o alvo.
+  const [tab, setTab] = useState<'andamento' | 'realizados'>('andamento');
 
   const reserva = useMemo(() => totalReserva(state), [state]);
+
+  const inProgress = useMemo(() => state.goals.filter((g) => !isGoalDone(g)), [state.goals]);
+  const done = useMemo(() => state.goals.filter(isGoalDone), [state.goals]);
+  const visibleGoals = tab === 'andamento' ? inProgress : done;
 
   const openNew = () => {
     setForm(EMPTY_FORM);
@@ -147,6 +154,34 @@ export function Metas() {
         </p>
       </Card>
 
+      {/* Abas por situação da meta */}
+      <div className="flex gap-1 rounded-xl bg-slate-100 p-1 dark:bg-zinc-800" role="tablist" aria-label="Filtrar metas por situação">
+        {(
+          [
+            { key: 'andamento', label: 'Em andamento' },
+            { key: 'realizados', label: 'Realizados' },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.key}
+            onClick={() => setTab(t.key)}
+            className={`flex-1 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+              tab === t.key
+                ? 'bg-white text-slate-800 shadow-sm dark:bg-zinc-900 dark:text-zinc-100'
+                : 'text-slate-500 hover:text-slate-700 dark:text-zinc-400 dark:hover:text-zinc-200'
+            }`}
+          >
+            {t.label}{' '}
+            <span className="tabular-nums opacity-70">
+              ({t.key === 'andamento' ? inProgress.length : done.length})
+            </span>
+          </button>
+        ))}
+      </div>
+
       {state.goals.length === 0 ? (
         <Card>
           <EmptyState
@@ -157,9 +192,23 @@ export function Metas() {
             onAction={openNew}
           />
         </Card>
+      ) : visibleGoals.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={Target}
+            title={tab === 'andamento' ? 'Nenhuma meta em andamento' : 'Nenhuma meta realizada ainda'}
+            description={
+              tab === 'andamento'
+                ? 'Todas as suas caixinhas atingiram o objetivo. Crie uma nova para continuar guardando.'
+                : 'Quando uma caixinha atingir o valor-alvo, ela aparece aqui.'
+            }
+            actionLabel={tab === 'andamento' ? 'Criar caixinha' : undefined}
+            onAction={tab === 'andamento' ? openNew : undefined}
+          />
+        </Card>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {state.goals.map((goal) => {
+          {visibleGoals.map((goal) => {
             const pct = goal.target > 0 ? (goal.current / goal.target) * 100 : 0;
             const forecast = goalForecast(goal);
             const forecastText = forecast.done

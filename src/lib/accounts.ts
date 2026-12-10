@@ -233,3 +233,42 @@ export function accountTxSign(tx: Transaction, key: string): 1 | -1 | 0 {
   }
   return tx.type === 'receita' ? 1 : -1;
 }
+
+export interface AccountMonthMovement {
+  /** Entradas no mês (sinal +). */
+  income: number;
+  /** Saídas no mês (sinal −, valor positivo aqui = total das saídas). */
+  expense: number;
+  /** Entradas − saídas no mês. */
+  balance: number;
+  /** Nº de lançamentos da conta no mês. */
+  count: number;
+}
+
+/**
+ * Movimento de uma conta num mês (vencimento/competência, como o resto
+ * do app): entradas, saídas e nº de lançamentos. O mês é o de referência
+ * da página (só muda a fatura nos cartões — aqui serve para o detalhe).
+ * Usa o extrato da conta (accountTransactions) com o sinal de cada
+ * lançamento, então transferências entram com o sinal certo.
+ */
+export function accountMonthMovement(
+  state: AppState,
+  key: string,
+  year: number,
+  month: number,
+): AccountMonthMovement {
+  let income = 0;
+  let expense = 0;
+  let count = 0;
+  for (const t of accountTransactions(state, key)) {
+    const [y, m] = t.date.split('-').map(Number);
+    if (y !== year || m !== month) continue;
+    const sign = accountTxSign(t, key);
+    if (sign === 0) continue;
+    count++;
+    if (sign > 0) income += t.amount;
+    else expense += t.amount;
+  }
+  return { income, expense, balance: income - expense, count };
+}

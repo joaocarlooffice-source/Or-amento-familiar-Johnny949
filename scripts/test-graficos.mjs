@@ -255,5 +255,99 @@ eq('cabeçalho', lines[0], 'Mês;Receitas (R$);Despesas (R$);Saldo (R$);Saldo ac
 eq('linha de out', lines[1], 'Out 2026;5000,00;800,00;4200,00;4600,00');
 eq('rodapé total', lines[lines.length - 1], 'Total;15000,00;4800,00;10200,00;10600,00');
 
+// ── Segunda leva: evolução semanal, Fixas x Parceladas, data de ────────
+// referência e exclusão de categorias do gráfico. Fixture própria para
+// não mexer nas asserções da primeira leva.
+const stateRef = {
+  ...state,
+  categories: [
+    { id: 'cat-mercado', name: 'Mercado', kind: 'eventual', color: '#10b981', icon: 'ShoppingCart' },
+    { id: 'cat-aluguel', name: 'Aluguel', kind: 'fixa', color: '#6366f1', icon: 'Home' },
+    { id: 'cat-salario', name: 'Salário', kind: 'receita', color: '#f472b6', icon: 'Wallet' },
+  ],
+  transactions: [
+    // lançado em nov, vencimento em dez (testa Lançamento × Vencimento)
+    tx({ amount: 100, date: '2026-12-05', createdAt: '2026-11-28T00:00:00.000Z' }),
+    tx({ amount: 200, categoryId: 'cat-aluguel', date: '2026-12-06', createdAt: '2026-12-06T00:00:00.000Z' }),
+    // pendente e parcelada (3x): entra em vencimento/lançamento, fora de efetivação
+    tx({ amount: 300, date: '2026-12-07', createdAt: '2026-12-07T00:00:00.000Z', status: 'pendente', recurring: { frequency: 'mensal', installmentsTotal: 3, installmentNumber: 1 } }),
+    // parcelada (2x) e paga
+    tx({ amount: 400, date: '2026-12-08', createdAt: '2026-12-08T00:00:00.000Z', recurring: { frequency: 'mensal', installmentsTotal: 2, installmentNumber: 1 } }),
+    tx({ type: 'receita', categoryId: 'cat-salario', amount: 5000, date: '2026-12-05', createdAt: '2026-12-05T00:00:00.000Z' }),
+    // sem createdAt: cai para a data de vencimento
+    tx({ amount: 50, date: '2026-12-09', createdAt: undefined }),
+  ],
+  cards: [],
+  goals: [],
+  planned: [],
+  openingBalance: 0,
+};
+
+console.log('weekBuckets:');
+const wDez = G.weekBuckets(2026, 12);
+eq('dezembro tem 5 semanas', wDez.length, 5);
+eq('rótulos das semanas de dez', wDez.map((w) => w.label).join(','), '01 a 06,07 a 13,14 a 20,21 a 27,28 a 31');
+eq('última semana de dez termina dia 31', wDez[4].end, '2026-12-31');
+const wFev = G.weekBuckets(2027, 2);
+eq('fevereiro/2027 tem 5 semanas', wFev.length, 5);
+eq('última semana de fev/2027 encurta (28 a 28)', wFev[4].label, '28 a 28');
+eq('semana de 10/dez é a 2ª (índice 1)', G.currentWeekIndex(wDez, REF), 1);
+eq('semana de 03/dez é a 1ª (índice 0)', G.currentWeekIndex(wDez, new Date(2026, 11, 3)), 0);
+eq('fora do mês retorna null', G.currentWeekIndex(wDez, new Date(2027, 0, 5)), null);
+
+console.log('weeklySeries (semanas de dez, vencimento):');
+const ws = G.weeklySeries(stateRef, wDez, ALL);
+eq('semana 01–06 despesas (100 + 200)', ws[0].despesas, 300);
+eq('semana 07–13 despesas (300 + 400 + 50)', ws[1].despesas, 750);
+eq('semana 14–20 sem despesas', ws[2].despesas, 0);
+eq('semana 01–06 receitas (salário 5000)', ws[0].receitas, 5000);
+
+console.log('weeklyComparison (ref 10/dez — semana atual é a 2ª):');
+const wc = G.weeklyComparison(stateRef, 2026, 12, ALL, REF);
+eq('semana atual (índice)', wc.currentWeekIndex, 1);
+eq('total da semana atual', wc.currentWeekTotal, 750);
+eq('total da semana anterior', wc.previousWeekTotal, 300);
+eq('total do mês atual', wc.currentMonthTotal, 1050);
+eq('total do mês anterior (zero)', wc.previousMonthTotal, 0);
+eq('frase compara com a semana anterior', wc.phrase.scope, 'semana');
+eq('frase: R$ 450 a mais', wc.phrase.diff, 450);
+eq('frase: direção mais', wc.phrase.direction, 'mais');
+eq('frase: texto', wc.phrase.text.replace(/\s/g, ' '), 'Você gastou R$ 450,00 a mais que na semana anterior.');
+eq('linha de comparação: mesma semana de nov é zero', wc.weeks[1].anterior, 0);
+
+console.log('weeklyComparison (ref 03/dez — 1ª semana compara o mês):');
+const wc1 = G.weeklyComparison(stateRef, 2026, 12, ALL, new Date(2026, 11, 3));
+eq('semana atual é a 1ª', wc1.currentWeekIndex, 0);
+eq('semana anterior é null na 1ª semana', wc1.previousWeekTotal, null);
+eq('frase compara o mês', wc1.phrase.scope, 'mes');
+eq('frase: R$ 1050 a mais que no mês anterior', wc1.phrase.diff, 1050);
+eq('frase: texto do mês', wc1.phrase.text.replace(/\s/g, ' '), 'Você gastou R$ 1.050,00 a mais que no mês anterior.');
+
+console.log('fixedVsInstallments (período out–dez):');
+const fxp = G.fixedVsInstallments(stateRef, G.bucketRange(m3), ALL);
+eq('fixas (aluguel 200)', fxp.fixas, 200);
+eq('parceladas (300 + 400)', fxp.parceladas, 700);
+eq('outras (mercado à vista 100 + 50)', fxp.outras, 150);
+eq('total fecha', fxp.total, 1050);
+
+console.log('data de referência (dez/2026):');
+const sVenc = G.monthlySeries(stateRef, m3, { ...ALL, referenceDate: 'vencimento' });
+eq('vencimento: dez despesas (todas)', sVenc[2].despesas, 1050);
+const sLanc = G.monthlySeries(stateRef, m3, { ...ALL, referenceDate: 'lancamento' });
+eq('lançamento: dez despesas (sem os 100 lançados em nov)', sLanc[2].despesas, 950);
+eq('lançamento: nov despesas (os 100 lançados em nov)', sLanc[1].despesas, 100);
+const sEfet = G.monthlySeries(stateRef, m3, { ...ALL, referenceDate: 'efetivacao' });
+eq('efetivação: dez despesas (só pagos: 100+200+400+50)', sEfet[2].despesas, 750);
+eq('efetivação: nov despesas (nada pago em nov)', sEfet[1].despesas, 0);
+const sEfetCat = G.byCategorySeries(stateRef, G.bucketRange(m3), { ...ALL, referenceDate: 'efetivacao' });
+eq('efetivação: Mercado soma só os pagos (100+400+50)', sEfetCat.find((c) => c.name === 'Mercado')?.total, 550);
+
+console.log('categorias excluídas do gráfico:');
+const sExcl = G.monthlySeries(stateRef, m3, { ...ALL, excludedCategoryIds: ['cat-mercado'] });
+eq('sem Mercado: dez despesas só Aluguel', sExcl[2].despesas, 200);
+const catsExcl = G.byCategorySeries(stateRef, G.bucketRange(m3), { ...ALL, excludedCategoryIds: ['cat-mercado'] });
+eq('sem Mercado: só Aluguel na composição', catsExcl.length, 1);
+eq('sem Mercado: Aluguel total', catsExcl[0]?.total, 200);
+
 console.log(`\n${passed} passaram, ${failed} falharam.`);
 process.exit(failed === 0 ? 0 : 1);

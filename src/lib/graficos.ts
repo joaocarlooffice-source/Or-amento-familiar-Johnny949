@@ -25,11 +25,31 @@
 //   resolveChartType().
 // - XLSX fica fora: a exportação é CSV (mesmo padrão ';' + pt-BR da
 //   exportação de lançamentos do app). Ver reportsToCSV().
+// - Data de referência (ReferenceDate): define por qual data os valores
+//   são agrupados. O modelo tem `date` (vencimento/competência) e
+//   `createdAt` (lançamento); NÃO existe data de efetivação no modelo.
+//   Decisão: 'lancamento' usa createdAt; 'vencimento' usa date (padrão);
+//   'efetivacao' usa date mas SÓ para lançamentos com status 'pago'
+//   (não pagos ficam fora dessa visão). A efetivação real (data em que o
+//   dinheiro de fato saiu/entrou) não é registrada — quando o modelo
+//   ganhar esse campo, trocar txReferenceDate() para usá-lo.
+// - Evolução semanal: semanas fixas do mês (01–06, 07–13, 14–20, 21–27,
+//   28–último dia), com a linha de comparação das mesmas semanas do mês
+//   anterior. A frase compara a semana atual com a anterior; se a semana
+//   atual for a primeira, compara o mês com o anterior.
+// - "Fixas x Parceladas": rosca de despesas — parcelada =
+//   recurring.installmentsTotal > 1; fixa = categoria kind 'fixa' e não
+//   parcelada; o resto das despesas (eventuais/cartão à vista) aparece
+//   como "Outras" para a rosca fechar 100% — não é omitido em silêncio.
+// - Categorias do gráfico (modal): excludedCategoryIds exclui categorias
+//   dos cálculos; a seleção vive só na sessão (estado local da página).
+// - Conciliação e calculadora de conta ficaram FORA (Contas): não há
+//   dados de extrato bancário para conciliar nem demanda registrada.
 
 import type { AppState, Owner, Transaction, TxAccount, TxStatus } from '../types';
 import { MONTHS_SHORT } from '../types';
 import { totalReserva } from './calc';
-import { txMonth } from './format';
+import { formatBRL } from './format';
 
 export type ChartType = 'barras' | 'linha' | 'area' | 'rosca' | 'pizza';
 export type Metric =
@@ -41,7 +61,10 @@ export type Metric =
   | 'subcategoria'
   | 'conta'
   | 'acumulado'
-  | 'patrimonio';
+  | 'patrimonio'
+  | 'fixasParceladas';
+/** Por qual data os valores são agrupados nos gráficos. */
+export type ReferenceDate = 'lancamento' | 'vencimento' | 'efetivacao';
 /** 'todos' = todos os titulares; demais valores = filtro por titular. */
 export type OwnerFilter = 'todos' | Owner;
 /** 'todas' = todos; 'efetivadas' = só status 'pago'. */
@@ -60,6 +83,10 @@ export interface GraficosFilters {
   account: AccountFilter;
   /** 'todas' ou a tag exata. */
   tag: string;
+  /** Por qual data agrupar (padrão: 'vencimento'). */
+  referenceDate?: ReferenceDate;
+  /** Ids de categorias excluídas pelo modal "Categorias do gráfico". */
+  excludedCategoryIds?: string[];
 }
 
 export const ALL_CATEGORIES = 'todas';
@@ -68,7 +95,27 @@ export const ALL_TAGS = 'todas';
 export const STATUS_EFETIVADO: TxStatus = 'pago';
 
 export function isCompositionMetric(metric: Metric): boolean {
-  return metric === 'categoria' || metric === 'subcategoria' || metric === 'conta';
+  return (
+    metric === 'categoria' ||
+    metric === 'subcategoria' ||
+    metric === 'conta' ||
+    metric === 'fixasParceladas'
+  );
+}
+
+/**
+ * Data (ISO YYYY-MM-DD) pela qual um lançamento entra nos gráficos,
+ * conforme a data de referência escolhida.
+ * - 'vencimento': `date` (vencimento/competência) — padrão.
+ * - 'lancamento': `createdAt` (quando o lançamento foi registrado).
+ * - 'efetivacao': `date`, mas só vale para lançamentos com status 'pago'
+ *   (ver filterTransactions: não pagos ficam fora dessa visão). O modelo
+ *   não tem data de efetivação — quando tiver, usar o campo aqui.
+ * createdAt ausente (dados antigos) cai para `date`.
+ */
+export function txReferenceDate(tx: Transaction, ref: ReferenceDate = 'vencimento'): string {
+  if (ref === 'lancamento') return tx.createdAt ? tx.createdAt.slice(0, 10) : tx.date;
+  return tx.date;
 }
 
 /**
@@ -101,9 +148,9 @@ export function resolveChartType(
   return { effective: chartType, fallback: false };
 }
 
-/** Um balde da série temporal: um mês ou um dia, com início/fim em ISO. */
+/** Um balde da série temporal: um mês, um dia ou uma semana, com início/fim em ISO. */
 export interface SeriesBucket {
-  /** 'YYYY-MM' (mês) ou 'YYYY-MM-DD' (dia); prefixo da data do lançamento. */
+  /** 'YYYY-MM' (mês) ou 'YYYY-MM-DD' (dia/semana); prefixo da data do lançamento. */
   key: string;
   label: string;
   year: number;
@@ -112,6 +159,8 @@ export interface SeriesBucket {
   start: string;
   /** Último dia do balde (ISO). */
   end: string;
+  /** Granularidade do balde (mês/dia/semana). */
+  kind?: 'mes' | 'dia' | 'semana';
 }
 
 export interface PeriodMonth extends SeriesBucket {}
@@ -138,6 +187,7 @@ export function periodMonths(period: 3 | 6 | 12, ref: Date = new Date()): Period
       key: `${d.getFullYear()}-${String(month).padStart(2, '0')}`,
       start: isoDate(d.getFullYear(), month, 1),
       end: lastDayOfMonth(d.getFullYear(), month),
+      kind: 'mes',
     });
   }
   return months;
@@ -158,6 +208,7 @@ export function dayBuckets(days = 30, ref: Date = new Date()): SeriesBucket[] {
       key: isoDate(year, month, day),
       start: isoDate(year, month, day),
       end: isoDate(year, month, day),
+      kind: 'dia',
     });
   }
   return out;
@@ -166,6 +217,44 @@ export function dayBuckets(days = 30, ref: Date = new Date()): SeriesBucket[] {
 /** Intervalo ISO (início..fim) coberto por uma lista de baldes. */
 export function bucketRange(buckets: SeriesBucket[]): { start: string; end: string } {
   return { start: buckets[0]?.start ?? '', end: buckets[buckets.length - 1]?.end ?? '' };
+}
+
+/**
+ * Semanas fixas de um mês: 01–06, 07–13, 14–20, 21–27 e 28–último dia
+ * (a última semana encurta em fevereiro). A chave é o ISO do primeiro
+ * dia da semana; o rótulo é "01 a 06" etc. `ref` só serve para o padrão
+ * (mês atual quando year/month não são informados).
+ */
+export function weekBuckets(year?: number, month?: number, ref: Date = new Date()): SeriesBucket[] {
+  const y = year ?? ref.getFullYear();
+  const m = month ?? ref.getMonth() + 1;
+  const lastDay = Number(lastDayOfMonth(y, m).slice(-2));
+  // Semanas fixas: 01–06, 07–13, 14–20, 21–27 e 28–último dia.
+  const starts = [1, 7, 14, 21, 28];
+  const ends = [6, 13, 20, 27, lastDay];
+  const out: SeriesBucket[] = [];
+  for (let i = 0; i < starts.length; i++) {
+    const startDay = starts[i] as number;
+    if (startDay > lastDay) break;
+    const endDay = Math.min(ends[i] as number, lastDay);
+    out.push({
+      year: y,
+      month: m,
+      label: `${String(startDay).padStart(2, '0')} a ${String(endDay).padStart(2, '0')}`,
+      key: isoDate(y, m, startDay),
+      start: isoDate(y, m, startDay),
+      end: isoDate(y, m, endDay),
+      kind: 'semana',
+    });
+  }
+  return out;
+}
+
+/** Índice da semana que contém `ref` (null quando fora do mês dos baldes). */
+export function currentWeekIndex(buckets: SeriesBucket[], ref: Date = new Date()): number | null {
+  const iso = isoDate(ref.getFullYear(), ref.getMonth() + 1, ref.getDate());
+  const idx = buckets.findIndex((b) => iso >= b.start && iso <= b.end);
+  return idx >= 0 ? idx : null;
 }
 
 function monthKeyOf(year: number, month: number): string {
@@ -199,15 +288,20 @@ export function accountLabel(state: AppState, key: string): string {
  * Transferências e `ignored: true` nunca entram. Os filtros combinam (E).
  */
 export function filterTransactions(state: AppState, filters: GraficosFilters): Transaction[] {
+  const ref = filters.referenceDate ?? 'vencimento';
   return state.transactions.filter((t) => {
     if (t.type === 'transferencia' || t.ignored) return false;
     if (filters.owner !== 'todos' && t.owner !== filters.owner) return false;
     if (filters.categoryId !== ALL_CATEGORIES && t.categoryId !== filters.categoryId) return false;
+    if (filters.excludedCategoryIds && filters.excludedCategoryIds.includes(t.categoryId)) return false;
     if (filters.txType !== 'todos' && t.type !== filters.txType) return false;
     if (filters.account !== 'todas' && accountKeyOf(t) !== filters.account) return false;
     if (filters.tag !== ALL_TAGS && !(t.tags ?? []).includes(filters.tag)) return false;
     if (filters.status === 'efetivadas' && t.status !== STATUS_EFETIVADO) return false;
     if ((filters.status === 'pendente' || filters.status === 'atrasado') && t.status !== filters.status) return false;
+    // Data de referência "Efetivação": só lançamentos pagos entram — o
+    // modelo não tem data de efetivação, então não pagos ficam fora.
+    if (ref === 'efetivacao' && t.status !== STATUS_EFETIVADO) return false;
     return true;
   });
 }
@@ -239,21 +333,35 @@ export function buildSeries(
   buckets: SeriesBucket[],
   filters: GraficosFilters,
 ): SeriesPoint[] {
+  const ref = filters.referenceDate ?? 'vencimento';
   const txs = filterTransactions(state, filters);
   const byKey = new Map<string, { receitas: number; despesas: number }>();
+  const bucketKeyFor = (iso: string): string | null => {
+    if (buckets.length === 0) return null;
+    if (buckets[0].kind === 'semana') {
+      // Semana: a chave é a do balde que contém a data (não o dia exato).
+      return buckets.find((b) => iso >= b.start && iso <= b.end)?.key ?? null;
+    }
+    if (buckets[0].key.length === 10) return iso; // balde diário
+    const [y, m] = iso.split('-').map(Number);
+    return monthKeyOf(y, m);
+  };
   for (const t of txs) {
-    const key = buckets.length > 0 && buckets[0].key.length === 10 ? t.date : monthKeyOf(txMonth(t).year, txMonth(t).month);
+    const key = bucketKeyFor(txReferenceDate(t, ref));
+    if (key === null) continue;
     const cur = byKey.get(key) ?? { receitas: 0, despesas: 0 };
     if (t.type === 'receita') cur.receitas += t.amount;
     else cur.despesas += t.amount;
     byKey.set(key, cur);
   }
-  const sorted = [...txs].sort((a, b) => a.date.localeCompare(b.date));
+  const sorted = [...txs].sort((a, b) =>
+    txReferenceDate(a, ref).localeCompare(txReferenceDate(b, ref)),
+  );
   return buckets.map(({ key, label, year, month, end }) => {
     const m = byKey.get(key) ?? { receitas: 0, despesas: 0 };
     let acumulado = state.openingBalance;
     for (const t of sorted) {
-      if (t.date <= end) acumulado += t.type === 'receita' ? t.amount : -t.amount;
+      if (txReferenceDate(t, ref) <= end) acumulado += t.type === 'receita' ? t.amount : -t.amount;
     }
     return {
       key,
@@ -286,6 +394,149 @@ export function dailySeries(
   return buildSeries(state, days, filters);
 }
 
+/** Série semanal do mês (atalho de buildSeries com weekBuckets). */
+export function weeklySeries(
+  state: AppState,
+  weeks: SeriesBucket[],
+  filters: GraficosFilters,
+): SeriesPoint[] {
+  return buildSeries(state, weeks, filters);
+}
+
+export interface WeeklyComparisonRow {
+  label: string;
+  start: string;
+  end: string;
+  /** Despesas da semana no mês atual. */
+  atual: number;
+  /** Despesas da mesma semana no mês anterior. */
+  anterior: number;
+}
+
+export interface WeeklyComparison {
+  weeks: WeeklyComparisonRow[];
+  /** Índice da semana atual (a que contém hoje), ou null fora do mês. */
+  currentWeekIndex: number | null;
+  /** Despesas da semana atual (null sem semana atual). */
+  currentWeekTotal: number | null;
+  /** Despesas da semana anterior à atual (null na 1ª semana ou sem semana atual). */
+  previousWeekTotal: number | null;
+  /** Despesas do mês atual (todas as semanas). */
+  currentMonthTotal: number;
+  /** Despesas do mês anterior (todas as semanas). */
+  previousMonthTotal: number;
+  /**
+   * Frase pronta para a página: compara a semana atual com a anterior;
+   * quando a semana atual é a primeira, compara o mês com o anterior.
+   * `diff` é o valor absoluto da diferença; `direction` diz o sentido;
+   * `scope` diz o que foi comparado ('semana' ou 'mes'). A página monta
+   * a frase com o componente Money (respeita o modo privacidade) — o
+   * `text` aqui é só a versão em texto puro, usada nos testes.
+   */
+  phrase: { text: string; diff: number; direction: 'mais' | 'menos' | 'igual'; scope: 'semana' | 'mes' };
+}
+
+/**
+ * Evolução semanal do mês com comparação ao mês anterior.
+ * A comparação é de DESPESAS (o que o usuário "gastou"): cada semana do
+ * mês atual contra a mesma semana do mês anterior. A frase compara a
+ * semana atual com a anterior; se a semana atual for a primeira do mês,
+ * compara o mês atual com o mês anterior.
+ */
+export function weeklyComparison(
+  state: AppState,
+  year: number,
+  month: number,
+  filters: GraficosFilters,
+  ref: Date = new Date(),
+): WeeklyComparison {
+  const weeks = weekBuckets(year, month);
+  const prev = new Date(year, month - 2, 1); // mês anterior
+  const prevWeeks = weekBuckets(prev.getFullYear(), prev.getMonth() + 1);
+  const cur = weeklySeries(state, weeks, filters);
+  const prv = weeklySeries(state, prevWeeks, filters);
+  const rows: WeeklyComparisonRow[] = weeks.map((w, i) => ({
+    label: w.label,
+    start: w.start,
+    end: w.end,
+    atual: cur[i]?.despesas ?? 0,
+    anterior: prv[i]?.despesas ?? 0,
+  }));
+  const idx = currentWeekIndex(weeks, ref);
+  const currentWeekTotal = idx !== null ? rows[idx]?.atual ?? 0 : null;
+  const previousWeekTotal = idx !== null && idx > 0 ? rows[idx - 1]?.atual ?? 0 : null;
+  const currentMonthTotal = rows.reduce((s, r) => s + r.atual, 0);
+  const previousMonthTotal = rows.reduce((s, r) => s + r.anterior, 0);
+
+  let diff: number;
+  let direction: 'mais' | 'menos' | 'igual';
+  let scope: 'semana' | 'mes';
+  if (idx !== null && idx > 0 && currentWeekTotal !== null && previousWeekTotal !== null) {
+    diff = currentWeekTotal - previousWeekTotal;
+    scope = 'semana';
+  } else {
+    diff = currentMonthTotal - previousMonthTotal;
+    scope = 'mes';
+  }
+  direction = diff > 0 ? 'mais' : diff < 0 ? 'menos' : 'igual';
+  const abs = Math.abs(diff);
+  const text =
+    direction === 'igual'
+      ? scope === 'semana'
+        ? 'Você gastou o mesmo que na semana anterior.'
+        : 'Você gastou o mesmo que no mês anterior.'
+      : `Você gastou ${formatBRL(abs)} a ${direction} que ${scope === 'semana' ? 'na semana anterior' : 'no mês anterior'}.`;
+  return {
+    weeks: rows,
+    currentWeekIndex: idx,
+    currentWeekTotal,
+    previousWeekTotal,
+    currentMonthTotal,
+    previousMonthTotal,
+    phrase: { text, diff: abs, direction, scope },
+  };
+}
+
+export interface FixedVsInstallments {
+  /** Despesas fixas (kind 'fixa') que não são parceladas. */
+  fixas: number;
+  /** Despesas parceladas (recurring.installmentsTotal > 1), qualquer categoria. */
+  parceladas: number;
+  /** Demais despesas (eventuais/cartão à vista) — fora das duas acima. */
+  outras: number;
+  total: number;
+}
+
+/**
+ * Rosca "Fixas x Parceladas": despesas do período divididas em fixas,
+ * parceladas e outras. Parcelada = recurring.installmentsTotal > 1 (vale
+ * para qualquer categoria, inclusive fixa — a parcela ganha da categoria).
+ * Só despesas entram; transferências e ignorados já ficam fora no filtro.
+ */
+export function fixedVsInstallments(
+  state: AppState,
+  range: { start: string; end: string },
+  filters: GraficosFilters,
+): FixedVsInstallments {
+  const ref = filters.referenceDate ?? 'vencimento';
+  let fixas = 0;
+  let parceladas = 0;
+  let outras = 0;
+  for (const t of filterTransactions(state, filters)) {
+    if (t.type !== 'despesa') continue;
+    const d = txReferenceDate(t, ref);
+    if (d < range.start || d > range.end) continue;
+    if ((t.recurring?.installmentsTotal ?? 0) > 1) {
+      parceladas += t.amount;
+    } else if (state.categories.find((c) => c.id === t.categoryId)?.kind === 'fixa') {
+      fixas += t.amount;
+    } else {
+      outras += t.amount;
+    }
+  }
+  return { fixas, parceladas, outras, total: fixas + parceladas + outras };
+}
+
 export interface CompositionSlice {
   id: string;
   name: string;
@@ -293,8 +544,9 @@ export interface CompositionSlice {
   total: number;
 }
 
-function inRange(tx: Transaction, range: { start: string; end: string }): boolean {
-  return tx.date >= range.start && tx.date <= range.end;
+function inRange(tx: Transaction, range: { start: string; end: string }, ref: ReferenceDate = 'vencimento'): boolean {
+  const d = txReferenceDate(tx, ref);
+  return d >= range.start && d <= range.end;
 }
 
 /**
@@ -308,7 +560,7 @@ export function byCategorySeries(
 ): CompositionSlice[] {
   const totals = new Map<string, number>();
   for (const t of filterTransactions(state, filters)) {
-    if (t.type !== 'despesa' || !inRange(t, range)) continue;
+    if (t.type !== 'despesa' || !inRange(t, range, filters.referenceDate ?? 'vencimento')) continue;
     totals.set(t.categoryId, (totals.get(t.categoryId) ?? 0) + t.amount);
   }
   return [...totals.entries()]
@@ -336,7 +588,7 @@ export function bySubcategorySeries(
 ): CompositionSlice[] {
   const totals = new Map<string, { name: string; color: string; total: number }>();
   for (const t of filterTransactions(state, filters)) {
-    if (t.type !== 'despesa' || !inRange(t, range)) continue;
+    if (t.type !== 'despesa' || !inRange(t, range, filters.referenceDate ?? 'vencimento')) continue;
     const cat = state.categories.find((c) => c.id === t.categoryId);
     const id = t.subcategory ? `${t.categoryId}::${t.subcategory}` : `${t.categoryId}::(geral)`;
     const name = t.subcategory
@@ -364,7 +616,7 @@ export function byAccountSeries(
 ): CompositionSlice[] {
   const totals = new Map<string, number>();
   for (const t of filterTransactions(state, filters)) {
-    if (t.type !== 'despesa' || !inRange(t, range)) continue;
+    if (t.type !== 'despesa' || !inRange(t, range, filters.referenceDate ?? 'vencimento')) continue;
     const id = accountKeyOf(t);
     totals.set(id, (totals.get(id) ?? 0) + t.amount);
   }
@@ -398,6 +650,7 @@ export function accountEvolutionSeries(
   months: PeriodMonth[],
   filters: GraficosFilters,
 ): { rows: Record<string, number | string>[]; accounts: AccountLine[] } {
+  const ref = filters.referenceDate ?? 'vencimento';
   const txs = filterTransactions(state, filters);
   const keys = [...new Set(txs.map((t) => accountKeyOf(t)))].sort();
   const dashes = [undefined, '6 4', '2 4', '8 4 2 4'];
@@ -408,13 +661,13 @@ export function accountEvolutionSeries(
     }
     return { id: key, name: ACCOUNT_LABELS[key] ?? key, color: 'var(--accent)', dash: dashes[i % dashes.length] };
   });
-  const sorted = [...txs].sort((a, b) => a.date.localeCompare(b.date));
+  const sorted = [...txs].sort((a, b) => txReferenceDate(a, ref).localeCompare(txReferenceDate(b, ref)));
   const rows = months.map(({ label, end }) => {
     const row: Record<string, number | string> = { label };
     for (const key of keys) {
       let acc = 0;
       for (const t of sorted) {
-        if (t.date > end) break;
+        if (txReferenceDate(t, ref) > end) break;
         if (accountKeyOf(t) !== key) continue;
         acc += t.type === 'receita' ? t.amount : -t.amount;
       }
@@ -481,6 +734,7 @@ export function comparePeriods(
       key: monthKeyOf(d.getFullYear(), month),
       start: isoDate(d.getFullYear(), month, 1),
       end: lastDayOfMonth(d.getFullYear(), month),
+      kind: 'mes',
     });
   }
   const a = periodTotals(monthlySeries(state, monthsA, filters));
@@ -583,11 +837,12 @@ export function financialHealth(
     let within = 0;
     for (const cat of withBudget) {
       const planned = (cat.budgetMonthly ?? 0) * months.length;
+      const ref = filters.referenceDate ?? 'vencimento';
       const realized = filterTransactions(state, filters)
         .filter((t) => t.type === 'despesa' && t.categoryId === cat.id)
         .filter((t) => {
-          const tm = txMonth(t);
-          return months.some((m) => m.year === tm.year && m.month === tm.month);
+          const [y, m] = txReferenceDate(t, ref).split('-').map(Number);
+          return months.some((mo) => mo.year === y && mo.month === m);
         })
         .reduce((s, t) => s + t.amount, 0);
       const adherence = planned > 0 ? Math.min(1, planned / Math.max(realized, 1)) : realized === 0 ? 1 : 0;

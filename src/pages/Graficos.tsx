@@ -23,11 +23,13 @@ import {
   YAxis,
 } from 'recharts';
 import {
+  ArrowRight,
   ChartPie,
   Download,
   GitCompare,
   HeartPulse,
   Info,
+  ListChecks,
   Receipt,
   Table as TableIcon,
   TrendingDown,
@@ -35,6 +37,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useApp } from '../store/AppContext';
+import { MONTHS_PT } from '../types';
 import { formatBRL, formatBRLShort } from '../lib/format';
 import {
   ALL_CATEGORIES,
@@ -49,20 +52,24 @@ import {
   comparePeriods,
   dayBuckets,
   financialHealth,
+  fixedVsInstallments,
   periodMonths,
   periodTotals,
   reportsToCSV,
   resolveChartType,
+  weeklyComparison,
   type AccountFilter,
   type ChartType,
   type Metric,
   type OwnerFilter,
+  type ReferenceDate,
   type SeriesPoint,
   type StatusFilter,
   type TxTypeFilter,
 } from '../lib/graficos';
 import { Card } from '../components/ui/Card';
 import { EmptyState } from '../components/ui/EmptyState';
+import { Modal } from '../components/ui/Modal';
 import { Money } from '../components/ui/Money';
 import { AppSelect } from '../components/ui/Select';
 
@@ -91,6 +98,7 @@ const METRIC_LABEL: Record<Metric, string> = {
   conta: 'Por conta',
   acumulado: 'Evolução acumulada',
   patrimonio: 'Evolução por conta',
+  fixasParceladas: 'Fixas x Parceladas',
 };
 
 /** O que cada métrica mostra (exibido abaixo do título do gráfico). */
@@ -105,6 +113,8 @@ const METRIC_DESCRIPTION: Record<Metric, string> = {
   acumulado: 'Saldo acumulado ao fim de cada mês (saldo inicial + lançamentos até ali).',
   patrimonio:
     'Saldo acumulado por conta/cartão ao longo dos meses. Parte de zero por conta — o app não guarda saldo inicial por conta.',
+  fixasParceladas:
+    'Despesas do período divididas em fixas, parceladas e outras (eventuais/cartão à vista).',
 };
 
 const OWNER_LABEL: Record<OwnerFilter, string> = {
@@ -136,7 +146,7 @@ function downloadCSV(filename: string, content: string) {
 }
 
 export function Graficos() {
-  const { state } = useApp();
+  const { state, setPage } = useApp();
   const [chartType, setChartType] = useState<ChartType>('barras');
   const [metric, setMetric] = useState<Metric>('despesas');
   const [period, setPeriod] = useState<Period>(6);
@@ -148,11 +158,30 @@ export function Graficos() {
   const [account, setAccount] = useState<AccountFilter>('todas');
   const [tag, setTag] = useState<string>(ALL_TAGS);
   const [compare, setCompare] = useState(false);
+  // Data de referência: define por qual data os valores são agrupados
+  // (Lançamento = createdAt, Vencimento = date, Efetivação = date só dos
+  // pagos — o modelo não tem data de efetivação; ver lib/graficos.ts).
+  // Vale SÓ para os Gráficos — Receitas/Despesas são de outra frente.
+  const [referenceDate, setReferenceDate] = useState<ReferenceDate>('vencimento');
+  // Categorias excluídas do gráfico (modal "Categorias do gráfico"):
+  // vivem só nesta sessão — estado local da página, sem persistência.
+  const [excludedCategories, setExcludedCategories] = useState<string[]>([]);
+  const [catModalOpen, setCatModalOpen] = useState(false);
+  const [draftExcluded, setDraftExcluded] = useState<string[]>([]);
 
   // Filtros combináveis (E): titular, categoria, tipo, situação, conta e tag.
   const filters = useMemo(
-    () => ({ owner, categoryId, status, txType, account, tag }),
-    [owner, categoryId, status, txType, account, tag],
+    () => ({
+      owner,
+      categoryId,
+      status,
+      txType,
+      account,
+      tag,
+      referenceDate,
+      excludedCategoryIds: excludedCategories,
+    }),
+    [owner, categoryId, status, txType, account, tag, referenceDate, excludedCategories],
   );
 
   const months = useMemo(() => periodMonths(period), [period]);
@@ -176,6 +205,19 @@ export function Graficos() {
     [metric, state, months, filters],
   );
 
+  // Evolução semanal do mês atual (sempre o mês corrente, independente do
+  // período em meses): área do mês atual + linha do mês anterior.
+  const now = useMemo(() => new Date(), []);
+  const weekly = useMemo(
+    () => weeklyComparison(state, now.getFullYear(), now.getMonth() + 1, filters, now),
+    [state, filters, now],
+  );
+  // Rosca "Fixas x Parceladas" (só calculada quando a métrica está ativa).
+  const fixasParceladas = useMemo(
+    () => (metric === 'fixasParceladas' ? fixedVsInstallments(state, range, filters) : null),
+    [metric, state, range, filters],
+  );
+
   // ── Tipo × métrica ──────────────────────────────────────────────────
   // Rosca/Pizza só valem para composição (por categoria, por subcategoria,
   // por conta); se o usuário escolher Rosca com "Evolução acumulada" (ou
@@ -185,7 +227,19 @@ export function Graficos() {
   const effectiveType = resolved.effective;
 
   const composition =
-    metric === 'categoria' ? byCategory : metric === 'subcategoria' ? bySubcategory : metric === 'conta' ? byAccount : null;
+    metric === 'categoria'
+      ? byCategory
+      : metric === 'subcategoria'
+        ? bySubcategory
+        : metric === 'conta'
+          ? byAccount
+          : metric === 'fixasParceladas' && fixasParceladas
+            ? [
+                { id: 'fixas', name: 'Fixas', color: ACCENT_COLOR, total: fixasParceladas.fixas },
+                { id: 'parceladas', name: 'Parceladas', color: DESPESA_COLOR, total: fixasParceladas.parceladas },
+                { id: 'outras', name: 'Outras', color: '#94a3b8', total: fixasParceladas.outras },
+              ].filter((s) => s.total > 0)
+            : null;
   const compositionTotal = composition?.reduce((s, c) => s + c.total, 0) ?? 0;
   const hasData =
     series.some((p) => p.receitas > 0 || p.despesas > 0) ||
@@ -436,6 +490,50 @@ export function Graficos() {
             />
           </div>
           <div>
+            <label htmlFor="grafico-data-ref" className="mb-1.5 block text-xs font-semibold text-slate-500 dark:text-zinc-400">
+              Data de referência
+            </label>
+            <AppSelect
+              id="grafico-data-ref"
+              label="Data de referência"
+              value={referenceDate}
+              onChange={(v) => setReferenceDate(v as ReferenceDate)}
+              options={[
+                { value: 'lancamento', label: 'Lançamento' },
+                { value: 'vencimento', label: 'Vencimento' },
+                { value: 'efetivacao', label: 'Efetivação' },
+              ]}
+            />
+            <p className="mt-1 text-[11px] text-slate-400">
+              {referenceDate === 'efetivacao'
+                ? 'Efetivação usa a data de vencimento só dos lançamentos pagos — o app não registra a data em que o dinheiro de fato saiu/entrou.'
+                : referenceDate === 'lancamento'
+                  ? 'Agrupa pela data em que o lançamento foi registrado.'
+                  : 'Agrupa pela data de vencimento/competência do lançamento.'}
+            </p>
+          </div>
+          <div>
+            <span className="mb-1.5 block text-xs font-semibold text-slate-500 dark:text-zinc-400">
+              Categorias do gráfico
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setDraftExcluded(excludedCategories);
+                setCatModalOpen(true);
+              }}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            >
+              <ListChecks className="h-4 w-4" />
+              {excludedCategories.length === 0
+                ? 'Todas as categorias'
+                : `${state.categories.filter((c) => !c.archived).length - excludedCategories.length} de ${state.categories.filter((c) => !c.archived).length} categorias`}
+            </button>
+            <p className="mt-1 text-[11px] text-slate-400">
+              A escolha vale só nesta sessão — ao sair da página, volta tudo.
+            </p>
+          </div>
+          <div>
             <span className="mb-1.5 block text-xs font-semibold text-slate-500 dark:text-zinc-400">
               Comparativo
             </span>
@@ -525,6 +623,101 @@ export function Graficos() {
         ) : (
           <TimeSeriesChart type={effectiveType} metric={metric} data={series} />
         )}
+      </Card>
+
+      {/* ── Evolução semanal ────────────────────────────────────────────
+          Área por semana do mês atual (01–06, 07–13, 14–20, 21–27,
+          28–31) com linha das mesmas semanas do mês anterior. A frase
+          compara a semana atual com a anterior — ou o mês com o anterior
+          quando a semana atual é a primeira. O botão Ver abre a lista de
+          lançamentos (a página Lançamentos é de outra frente e não recebe
+          filtro por período — abre sem filtro, mesmo precedente do
+          "Ver em Lançamentos" do Calendário). */}
+      <Card className="p-4 rounded-3xl sm:p-5">
+        <h2 className="font-semibold text-slate-900 dark:text-white">
+          Evolução semanal · {MONTHS_PT[now.getMonth()]} de {now.getFullYear()}
+        </h2>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          Despesas por semana do mês, comparadas com as mesmas semanas do mês anterior.
+        </p>
+
+        {weekly.currentMonthTotal === 0 && weekly.previousMonthTotal === 0 ? (
+          <div className="py-4">
+            <EmptyState
+              icon={ChartPie}
+              title="Sem despesas neste mês nem no anterior"
+              description="Nenhuma despesa com os filtros atuais nas semanas deste mês ou do mês anterior."
+            />
+          </div>
+        ) : (
+          <div className="mt-4 h-72 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart data={weekly.weeks} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" opacity={0.25} vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 12, fill: '#94a3b8' }} tickLine={false} axisLine={false} />
+                <YAxis
+                  tick={{ fontSize: 12, fill: '#94a3b8' }}
+                  tickLine={false}
+                  axisLine={false}
+                  tickFormatter={(v: number) => formatBRLShort(v)}
+                  width={80}
+                />
+                <Tooltip formatter={(value) => formatBRL(Number(value))} />
+                <Area
+                  type="monotone"
+                  dataKey="atual"
+                  name="Este mês"
+                  stroke={DESPESA_COLOR}
+                  fill={DESPESA_COLOR}
+                  fillOpacity={0.25}
+                  strokeWidth={2.5}
+                  dot={false}
+                />
+                <Line
+                  type="monotone"
+                  dataKey="anterior"
+                  name="Mês anterior"
+                  stroke={COMPARISON_PREV_COLOR}
+                  strokeWidth={2.5}
+                  strokeDasharray="6 4"
+                  dot={false}
+                />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-slate-700 dark:text-zinc-200">
+            {weekly.phrase.direction === 'igual' ? (
+              weekly.phrase.scope === 'semana' ? (
+                'Você gastou o mesmo que na semana anterior.'
+              ) : (
+                'Você gastou o mesmo que no mês anterior.'
+              )
+            ) : (
+              <>
+                Você gastou{' '}
+                <Money value={weekly.phrase.diff} className="font-bold text-slate-900 dark:text-white" />{' '}
+                a {weekly.phrase.direction} que{' '}
+                {weekly.phrase.scope === 'semana' ? 'na semana anterior' : 'no mês anterior'}.
+              </>
+            )}
+          </p>
+          <button
+            type="button"
+            onClick={() => setPage('lancamentos')}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            Ver
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        </div>
+        <p className="mt-2 text-[11px] text-slate-400">
+          Semana atual: {weekly.currentWeekIndex !== null ? weekly.weeks[weekly.currentWeekIndex]?.label : '—'}
+          {' · '}Este mês: <Money value={weekly.currentMonthTotal} className="font-semibold" />
+          {' · '}Mês anterior: <Money value={weekly.previousMonthTotal} className="font-semibold" />
+        </p>
       </Card>
 
       {/* ── Saúde Financeira ────────────────────────────────────
@@ -806,6 +999,105 @@ export function Graficos() {
           </div>
         )}
       </Card>
+
+      {/* ── Modal "Categorias do gráfico" ─────────────────────────────
+          Checkboxes para incluir/excluir cada categoria do gráfico.
+          Cancelar descarta o rascunho; Aplicar grava no estado local da
+          página (só nesta sessão — não persiste em localStorage nem no
+          JSON). */}
+      <Modal
+        open={catModalOpen}
+        onClose={() => setCatModalOpen(false)}
+        title="Categorias do gráfico"
+      >
+        <div className="space-y-4">
+          <p className="text-sm leading-relaxed text-slate-600 dark:text-zinc-300">
+            Desmarque as categorias que não entram no gráfico. A escolha vale só enquanto você
+            estiver nesta página.
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setDraftExcluded([])}
+              className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            >
+              Incluir todas
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setDraftExcluded(state.categories.filter((c) => !c.archived).map((c) => c.id))
+              }
+              className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            >
+              Excluir todas
+            </button>
+          </div>
+          <ul className="max-h-80 space-y-1 overflow-y-auto rounded-xl border border-slate-100 p-1 dark:border-zinc-800">
+            {state.categories
+              .filter((c) => !c.archived)
+              .map((c) => {
+                const excluded = draftExcluded.includes(c.id);
+                return (
+                  <li key={c.id}>
+                    <label className="flex cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2.5 transition hover:bg-slate-50 dark:hover:bg-zinc-800">
+                      <input
+                        type="checkbox"
+                        checked={!excluded}
+                        onChange={() =>
+                          setDraftExcluded((prev) =>
+                            excluded ? prev.filter((id) => id !== c.id) : [...prev, c.id],
+                          )
+                        }
+                        className="h-4 w-4 shrink-0 accent-[var(--accent)]"
+                      />
+                      <span
+                        className="h-3 w-3 shrink-0 rounded-full"
+                        style={{ backgroundColor: c.color }}
+                        aria-hidden
+                      />
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-800 dark:text-zinc-100">
+                        {c.name}
+                      </span>
+                      <span className="shrink-0 text-xs text-slate-400">
+                        {c.kind === 'receita'
+                          ? 'Receita'
+                          : c.kind === 'fixa'
+                            ? 'Fixa'
+                            : c.kind === 'cartao'
+                              ? 'Cartão'
+                              : 'Eventual'}
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+          </ul>
+          <p className="text-xs text-slate-500 dark:text-zinc-400">
+            {state.categories.filter((c) => !c.archived).length - draftExcluded.length} de{' '}
+            {state.categories.filter((c) => !c.archived).length} categorias incluídas.
+          </p>
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setCatModalOpen(false)}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setExcludedCategories(draftExcluded);
+                setCatModalOpen(false);
+              }}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              Aplicar
+            </button>
+          </div>
+        </div>
+      </Modal>
     </motion.div>
   );
 }

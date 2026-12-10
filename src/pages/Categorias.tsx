@@ -1,7 +1,21 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Archive, ArchiveRestore, Pencil, Plus, Tags, Trash2 } from 'lucide-react';
+import {
+  Archive,
+  ArchiveRestore,
+  ArrowRightLeft,
+  MoreVertical,
+  Pencil,
+  Plus,
+  Tags,
+  Trash2,
+} from 'lucide-react';
 import { useApp } from '../store/AppContext';
 import { monthTransactions } from '../lib/calc';
+import {
+  moveCategoryTransactions,
+  sortCategories,
+  type CategorySortMode,
+} from '../lib/categorias';
 import { CATEGORY_COLORS } from '../data/seed-categories';
 import { categoryIcon, ICON_OPTIONS } from '../lib/icons';
 import type { Category, CategoryKind } from '../types';
@@ -35,6 +49,21 @@ const KIND_LABELS: Record<CategoryKind, string> = {
 };
 
 const KIND_ORDER: CategoryKind[] = ['receita', 'fixa', 'cartao', 'eventual'];
+
+// Abas da lista: Despesas (fixa + eventual), Receitas e Contas (cartão).
+// "Contas" aqui mostra as categorias de cartão — não as contas
+// (dinheiro/conta-corrente/Pix), que vivem na página Contas.
+type CategoryTab = 'despesas' | 'receitas' | 'contas';
+const TAB_LABELS: Record<CategoryTab, string> = {
+  despesas: 'Despesas',
+  receitas: 'Receitas',
+  contas: 'Contas',
+};
+const TAB_KINDS: Record<CategoryTab, CategoryKind[]> = {
+  despesas: ['fixa', 'eventual'],
+  receitas: ['receita'],
+  contas: ['cartao'],
+};
 
 /**
  * Destino da exclusão com lançamentos: a categoria "Outros" de cada tipo.
@@ -98,6 +127,12 @@ export function Categorias() {
   const [form, setForm] = useState<CategoryFormState>(EMPTY_FORM);
   const [deleting, setDeleting] = useState<Category | null>(null);
   const [moveTarget, setMoveTarget] = useState<string>('');
+  const [tab, setTab] = useState<CategoryTab>('despesas');
+  const [sortMode, setSortMode] = useState<CategorySortMode>('alfabetica');
+  // Menu (•••) por categoria e modal "Mover transações".
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [moving, setMoving] = useState<Category | null>(null);
+  const [moveTxTarget, setMoveTxTarget] = useState<string>('');
 
   // Total do mês por categoria (receitas p/ kind receita, despesas p/ resto).
   const monthTotals = useMemo(() => {
@@ -124,6 +159,59 @@ export function Categorias() {
 
   const active = state.categories.filter((c) => !isArchived(c));
   const archived = state.categories.filter((c) => isArchived(c));
+
+  // ── Mover transações ──
+  // Move TODOS os lançamentos da categoria para outra do mesmo tipo
+  // (UPDATE_TX por lançamento). Os valores planejados NÃO são movidos
+  // (ver lib/categorias.ts). O item "Gráfico" ficou fora do menu: o
+  // gráfico por categoria já existe na página Gráficos.
+  const movingTxCount = moving
+    ? state.transactions.filter((t) => t.categoryId === moving.id).length
+    : 0;
+  const moveTxOptions = moving
+    ? state.categories.filter((c) => c.kind === moving.kind && c.id !== moving.id && !isArchived(c))
+    : [];
+
+  const openMove = (cat: Category) => {
+    setMenuFor(null);
+    const options = state.categories.filter(
+      (c) => c.kind === cat.kind && c.id !== cat.id && !isArchived(c),
+    );
+    setMoveTxTarget(options[0]?.id ?? '');
+    setMoving(cat);
+  };
+
+  const handleMoveTx = () => {
+    if (!moving) return;
+    const target = moveTxOptions.find((c) => c.id === moveTxTarget);
+    if (!target) {
+      toast({ title: 'Escolha a categoria que vai receber os lançamentos', kind: 'error' });
+      return;
+    }
+    const moved = moveCategoryTransactions(state.transactions, moving.id, target.id).filter(
+      (t, i) => t !== state.transactions[i],
+    );
+    for (const tx of moved) {
+      dispatch({ type: 'UPDATE_TX', tx });
+    }
+    toast({
+      title: 'Lançamentos movidos',
+      description: `${moved.length} ${moved.length === 1 ? 'lançamento movido' : 'lançamentos movidos'} de ${moving.name} para ${target.name}.`,
+      kind: 'success',
+    });
+    setMoving(null);
+  };
+
+  const tabCats = sortCategories(
+    active.filter((c) => TAB_KINDS[tab].includes(c.kind)),
+    sortMode,
+    monthTotals,
+  );
+  const tabArchived = sortCategories(
+    archived.filter((c) => TAB_KINDS[tab].includes(c.kind)),
+    sortMode,
+    monthTotals,
+  );
 
   const openNew = () => {
     setForm(EMPTY_FORM);
@@ -271,35 +359,25 @@ export function Categorias() {
               )}
             </p>
           </div>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => openEdit(cat)}
-              title="Editar categoria"
-              aria-label={`Editar categoria ${cat.name}`}
-              className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-            >
-              <Pencil className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => handleArchiveToggle(cat)}
-              title={isArchived(cat) ? 'Restaurar categoria' : 'Arquivar categoria'}
-              aria-label={`${isArchived(cat) ? 'Restaurar' : 'Arquivar'} categoria ${cat.name}`}
-              className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-            >
-              {isArchived(cat) ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => openDelete(cat)}
-              title="Excluir categoria"
-              aria-label={`Excluir categoria ${cat.name}`}
-              className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:hover:bg-zinc-800"
-            >
-              <Trash2 className="h-4 w-4" />
-            </button>
-          </div>
+          <CategoryMenu
+            cat={cat}
+            open={menuFor === cat.id}
+            onToggle={() => setMenuFor(menuFor === cat.id ? null : cat.id)}
+            onClose={() => setMenuFor(null)}
+            onMove={() => openMove(cat)}
+            onEdit={() => {
+              setMenuFor(null);
+              openEdit(cat);
+            }}
+            onArchiveToggle={() => {
+              setMenuFor(null);
+              handleArchiveToggle(cat);
+            }}
+            onDelete={() => {
+              setMenuFor(null);
+              openDelete(cat);
+            }}
+          />
         </div>
         {pct !== null && (
           <div className="mt-2.5 pl-12">
@@ -354,32 +432,85 @@ export function Categorias() {
           />
         </Card>
       ) : (
-        KIND_ORDER.map((kind) => {
-          const cats = active.filter((c) => c.kind === kind);
-          if (cats.length === 0) return null;
-          return (
-            <Card key={kind} className="p-4 sm:p-5">
-              <h2 className="mb-3 text-sm font-bold text-slate-700 dark:text-zinc-200">
-                {KIND_LABELS[kind]} · {cats.length} {cats.length === 1 ? 'categoria' : 'categorias'}
-              </h2>
+        <>
+          {/* ── Abas + ordenação ── */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div
+              role="tablist"
+              aria-label="Filtrar categorias por tipo"
+              className="flex rounded-xl border border-slate-200 bg-white p-1 dark:border-zinc-700 dark:bg-zinc-900"
+            >
+              {(Object.keys(TAB_LABELS) as CategoryTab[]).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === t}
+                  onClick={() => setTab(t)}
+                  className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
+                    tab === t
+                      ? 'bg-accent text-white'
+                      : 'text-slate-600 hover:bg-slate-100 dark:text-zinc-300 dark:hover:bg-zinc-800'
+                  }`}
+                >
+                  {TAB_LABELS[t]}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 dark:border-zinc-700 dark:bg-zinc-900">
+              <span className="px-2 text-xs font-semibold text-slate-500 dark:text-zinc-400">
+                Ordenar:
+              </span>
+              {(
+                [
+                  { value: 'alfabetica', label: 'Alfabética' },
+                  { value: 'valor', label: 'Por valor' },
+                ] as const
+              ).map((o) => (
+                <button
+                  key={o.value}
+                  type="button"
+                  onClick={() => setSortMode(o.value)}
+                  aria-pressed={sortMode === o.value}
+                  className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
+                    sortMode === o.value
+                      ? 'bg-accent text-white'
+                      : 'text-slate-600 hover:bg-slate-100 dark:text-zinc-300 dark:hover:bg-zinc-800'
+                  }`}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <Card className="p-4 sm:p-5">
+            <h2 className="mb-3 text-sm font-bold text-slate-700 dark:text-zinc-200">
+              {TAB_LABELS[tab]} · {tabCats.length} {tabCats.length === 1 ? 'categoria' : 'categorias'}
+            </h2>
+            {tabCats.length === 0 ? (
+              <p className="py-2 text-sm text-slate-500 dark:text-zinc-400">
+                Nenhuma categoria de {TAB_LABELS[tab].toLowerCase()} cadastrada.
+              </p>
+            ) : (
               <ul className="divide-y divide-slate-100 rounded-xl border border-slate-100 dark:divide-zinc-800 dark:border-zinc-800">
-                {cats.map(renderCategoryRow)}
+                {tabCats.map(renderCategoryRow)}
               </ul>
-            </Card>
-          );
-        })
+            )}
+          </Card>
+        </>
       )}
 
-      {archived.length > 0 && (
+      {tabArchived.length > 0 && (
         <Card className="p-4 sm:p-5">
           <h2 className="mb-1 text-sm font-bold text-slate-700 dark:text-zinc-200">
-            Arquivadas · {archived.length} {archived.length === 1 ? 'categoria' : 'categorias'}
+            Arquivadas · {tabArchived.length} {tabArchived.length === 1 ? 'categoria' : 'categorias'}
           </h2>
           <p className="mb-3 text-xs text-slate-500 dark:text-zinc-400">
             Escondidas das listas sem apagar nada — dá para restaurar quando quiser.
           </p>
           <ul className="divide-y divide-slate-100 rounded-xl border border-slate-100 dark:divide-zinc-800 dark:border-zinc-800">
-            {archived.map(renderCategoryRow)}
+            {tabArchived.map(renderCategoryRow)}
           </ul>
         </Card>
       )}
@@ -533,6 +664,141 @@ export function Categorias() {
           </div>
         )}
       </Modal>
+
+      {/* ── Mover transações ── */}
+      <Modal open={moving !== null} onClose={() => setMoving(null)} title="Mover transações">
+        {moving && (
+          <div className="space-y-4">
+            <p className="text-sm leading-relaxed text-slate-600 dark:text-zinc-300">
+              Mover <strong>todos os lançamentos</strong> de <strong>{moving.name}</strong> para
+              outra categoria do mesmo tipo ({KIND_LABELS[moving.kind].toLowerCase()}). A categoria{' '}
+              {moving.name} continua existindo — só os lançamentos mudam de lugar.
+            </p>
+            <ul className="divide-y divide-slate-100 rounded-xl border border-slate-100 text-sm dark:divide-zinc-800 dark:border-zinc-800">
+              <li className="flex items-center justify-between px-3 py-2.5">
+                <span className="text-slate-600 dark:text-zinc-300">Lançamentos a mover</span>
+                <span className="font-semibold tabular-nums text-slate-800 dark:text-zinc-100">{movingTxCount}</span>
+              </li>
+            </ul>
+            {moveTxOptions.length > 0 ? (
+              <div>
+                <span className={labelCls}>Mover para</span>
+                <AppSelect
+                  label="Categoria que vai receber os lançamentos"
+                  value={moveTxTarget}
+                  onChange={setMoveTxTarget}
+                  options={moveTxOptions.map((c) => ({ value: c.id, label: c.name }))}
+                />
+                <p className="mt-1.5 text-xs text-slate-500 dark:text-zinc-400">
+                  Só categorias do mesmo tipo aparecem aqui. Os valores planejados não são movidos.
+                </p>
+              </div>
+            ) : (
+              <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm leading-relaxed text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
+                Não há outra categoria do tipo {KIND_LABELS[moving.kind]} para receber os lançamentos. Crie uma
+                antes de mover.
+              </p>
+            )}
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button type="button" onClick={() => setMoving(null)} className={btnOutline}>
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleMoveTx}
+                disabled={moveTxOptions.length === 0}
+                className={`${btnPrimary} disabled:cursor-not-allowed disabled:opacity-50`}
+              >
+                Mover {movingTxCount} {movingTxCount === 1 ? 'lançamento' : 'lançamentos'}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}
+
+// ── Menu (•••) por categoria ──────────────────────────────────────────────
+// Reúne as ações da linha (editar, arquivar/restaurar, excluir) mais
+// "Mover transações". O item "Gráfico" ficou fora de propósito: o gráfico
+// por categoria já existe na página Gráficos (métrica "Por categoria").
+
+function CategoryMenu({
+  cat,
+  open,
+  onToggle,
+  onClose,
+  onMove,
+  onEdit,
+  onArchiveToggle,
+  onDelete,
+}: {
+  cat: Category;
+  open: boolean;
+  onToggle: () => void;
+  onClose: () => void;
+  onMove: () => void;
+  onEdit: () => void;
+  onArchiveToggle: () => void;
+  onDelete: () => void;
+}) {
+  const archived = (cat as Category & { archived?: boolean }).archived === true;
+  const itemCls =
+    'flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent dark:text-zinc-200 dark:hover:bg-zinc-800';
+  return (
+    <div className="relative shrink-0">
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggle();
+        }}
+        title={`Opções de ${cat.name}`}
+        aria-label={`Opções da categoria ${cat.name}`}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+      >
+        <MoreVertical className="h-4 w-4" />
+      </button>
+      {open && (
+        <>
+          <button
+            type="button"
+            aria-label="Fechar menu"
+            onClick={onClose}
+            className="fixed inset-0 z-10 cursor-default"
+          />
+          <div
+            role="menu"
+            className="absolute right-0 top-full z-20 mt-1 w-56 overflow-hidden rounded-2xl border border-slate-200 bg-white py-1 shadow-xl dark:border-zinc-700 dark:bg-zinc-900 dark:shadow-black/60"
+          >
+            <button type="button" role="menuitem" onClick={onMove} className={itemCls}>
+              <ArrowRightLeft className="h-4 w-4 text-slate-400" /> Mover transações
+            </button>
+            <button type="button" role="menuitem" onClick={onEdit} className={itemCls}>
+              <Pencil className="h-4 w-4 text-slate-400" /> Editar
+            </button>
+            <button type="button" role="menuitem" onClick={onArchiveToggle} className={itemCls}>
+              {archived ? (
+                <ArchiveRestore className="h-4 w-4 text-slate-400" />
+              ) : (
+                <Archive className="h-4 w-4 text-slate-400" />
+              )}
+              {archived ? 'Restaurar' : 'Arquivar'}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={onDelete}
+              className={`${itemCls} text-rose-600 dark:text-rose-400`}
+            >
+              <Trash2 className="h-4 w-4" /> Excluir
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 }

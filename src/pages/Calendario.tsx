@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeftRight, CalendarDays, Pencil } from 'lucide-react';
+import { ArrowLeftRight, CalendarDays, Pencil, Plus } from 'lucide-react';
 import { useApp } from '../store/AppContext';
-import { monthTransactions, summarizeMonth } from '../lib/calc';
 import { endpointLabel } from '../lib/invoice';
 import { formatBRLShort, formatDateBR } from '../lib/format';
 import { categoryIcon } from '../lib/icons';
@@ -10,6 +9,7 @@ import { Card } from '../components/ui/Card';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Modal } from '../components/ui/Modal';
 import { StatusBadge } from '../components/ui/Badge';
+import { AppSelect } from '../components/ui/Select';
 import { MonthNav } from '../components/layout/MonthNav';
 import {
   EMPTY_TX_FILTER,
@@ -17,6 +17,12 @@ import {
   filterTransactions,
   type TxFilterState,
 } from '../components/transactions/TxFilters';
+import {
+  monthTransactionsByRef,
+  referenceDateOf,
+  summarizeTxList,
+  type ReferenceDate,
+} from '../lib/tx-list';
 
 const WEEKDAYS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 
@@ -30,28 +36,54 @@ function toISO(year: number, month: number, day: number): string {
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
+const REFERENCE_OPTIONS: { value: ReferenceDate; label: string }[] = [
+  { value: 'lancamento', label: 'Lançamento' },
+  { value: 'vencimento', label: 'Vencimento' },
+  { value: 'efetivacao', label: 'Efetivação' },
+];
+
+const REFERENCE_NOTES: Record<ReferenceDate, string> = {
+  // Decisão documentada (mesma da frente de Gráficos): Lançamento usa
+  // createdAt, Vencimento usa date, Efetivação só inclui lançamentos pagos
+  // e usa date como aproximação da data de efetivação, pois o modelo não
+  // guarda a data do pagamento.
+  lancamento: 'Os dias mostram a data em que cada lançamento foi criado.',
+  vencimento: 'Os dias mostram a data de vencimento/competência de cada lançamento.',
+  efetivacao: 'Só lançamentos pagos aparecem, na data de vencimento (aproximação da data de efetivação).',
+};
+
 export function Calendario() {
-  const { state, setEditingTx, setPage } = useApp();
+  const { state, setEditingTx, setPage, setQuickOpen } = useApp();
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [filter, setFilter] = useState<TxFilterState>(EMPTY_TX_FILTER);
+  const [refDate, setRefDate] = useState<ReferenceDate>('vencimento');
 
-  const summary = useMemo(() => summarizeMonth(state, year, month), [state, year, month]);
+  // Lançamentos do mês segundo a data de referência escolhida.
+  const monthTxs = useMemo(
+    () => monthTransactionsByRef(state, year, month, refDate),
+    [state, year, month, refDate],
+  );
+
+  const summary = useMemo(() => summarizeTxList(monthTxs, state.categories), [monthTxs, state.categories]);
 
   // Totais por dia (só receitas/despesas; transferências e ignorados fora).
+  // A chave do dia é a data de referência do lançamento, não o vencimento.
   const dayTotals = useMemo(() => {
     const map = new Map<string, { receitas: number; despesas: number }>();
-    for (const t of monthTransactions(state, year, month)) {
+    for (const t of monthTxs) {
       if (t.ignored || t.type === 'transferencia') continue;
-      const entry = map.get(t.date) ?? { receitas: 0, despesas: 0 };
+      const key = referenceDateOf(t, refDate);
+      if (!key) continue;
+      const entry = map.get(key) ?? { receitas: 0, despesas: 0 };
       if (t.type === 'receita') entry.receitas += t.amount;
       else entry.despesas += t.amount;
-      map.set(t.date, entry);
+      map.set(key, entry);
     }
     return map;
-  }, [state, year, month]);
+  }, [monthTxs, refDate]);
 
   // Grade: semanas começando na segunda-feira.
   const cells = useMemo(() => {
@@ -70,16 +102,25 @@ export function Calendario() {
       selectedDay
         ? filterTransactions(
             state.transactions
-              .filter((t) => t.date === selectedDay && !t.ignored)
+              .filter((t) => referenceDateOf(t, refDate) === selectedDay && !t.ignored)
               .sort((a, b) => b.description.localeCompare(a.description)),
             filter,
           )
         : [],
-    [state, selectedDay, filter],
+    [state, selectedDay, filter, refDate],
   );
-  const dayTxCount = useMemo(
-    () => (selectedDay ? state.transactions.filter((t) => t.date === selectedDay && !t.ignored).length : 0),
-    [state, selectedDay],
+  // Lançamentos do dia antes do filtro de tag/categoria (base do resumo).
+  const dayAllTxs = useMemo(
+    () =>
+      selectedDay
+        ? state.transactions.filter((t) => referenceDateOf(t, refDate) === selectedDay && !t.ignored)
+        : [],
+    [state, selectedDay, refDate],
+  );
+  const dayTxCount = dayAllTxs.length;
+  const daySummary = useMemo(
+    () => summarizeTxList(dayAllTxs, state.categories),
+    [dayAllTxs, state.categories],
   );
 
   const openDay = (iso: string) => {
@@ -97,7 +138,17 @@ export function Calendario() {
             Receitas e despesas de cada dia do mês. Toque num dia para ver os lançamentos.
           </p>
         </div>
-        <MonthNav year={year} month={month} onChange={(y, m) => { setYear(y); setMonth(m); }} />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-44">
+            <AppSelect
+              label="Data de referência"
+              value={refDate}
+              onChange={(v) => setRefDate(v as ReferenceDate)}
+              options={REFERENCE_OPTIONS}
+            />
+          </div>
+          <MonthNav year={year} month={month} onChange={(y, m) => { setYear(y); setMonth(m); }} />
+        </div>
       </div>
 
       <Card className="flex flex-wrap items-center gap-x-6 gap-y-2 p-4 text-sm">
@@ -112,8 +163,8 @@ export function Calendario() {
         <span>
           Saldo do mês{' '}
           <Money
-            value={summary.saldoMes}
-            className={`font-bold ${summary.saldoMes < 0 ? 'text-rose-500 dark:text-rose-400' : 'text-slate-800 dark:text-zinc-100'}`}
+            value={summary.saldo}
+            className={`font-bold ${summary.saldo < 0 ? 'text-rose-500 dark:text-rose-400' : 'text-slate-800 dark:text-zinc-100'}`}
           />
         </span>
       </Card>
@@ -188,7 +239,7 @@ export function Calendario() {
       </Card>
       <p className="text-xs text-slate-500 dark:text-zinc-400">
         Os valores do dia somam receitas e despesas (transferências e lançamentos ignorados ficam fora). O saldo do
-        dia é receitas − despesas.
+        dia é receitas − despesas. {REFERENCE_NOTES[refDate]}
       </p>
 
       {/* ── Lançamentos do dia ── */}
@@ -200,7 +251,7 @@ export function Calendario() {
         {selectedDay && (
           <div className="space-y-4">
             <TxFilters
-              txs={state.transactions.filter((t) => t.date === selectedDay && !t.ignored)}
+              txs={state.transactions.filter((t) => referenceDateOf(t, refDate) === selectedDay && !t.ignored)}
               categories={state.categories}
               value={filter}
               onChange={setFilter}
@@ -284,6 +335,39 @@ export function Calendario() {
                 })}
               </ul>
             )}
+            {/* Resumo do dia (rodapé): receitas, despesas, cartões, saldo e transferências. */}
+            {dayTxCount > 0 && (
+              <div className="space-y-1.5 rounded-xl bg-slate-50 p-4 text-sm dark:bg-zinc-800/60">
+                <p className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-zinc-400">
+                  Resumo do dia
+                </p>
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+                  <span>
+                    Receitas{' '}
+                    <Money value={daySummary.receitas} className="font-bold text-emerald-600 dark:text-emerald-400" />
+                  </span>
+                  <span>
+                    Despesas{' '}
+                    <Money value={daySummary.despesas} className="font-bold text-rose-500 dark:text-rose-400" />
+                  </span>
+                  <span>
+                    Cartões{' '}
+                    <Money value={daySummary.cartoes} className="font-bold text-slate-700 dark:text-zinc-200" />
+                  </span>
+                  <span>
+                    Transferências{' '}
+                    <Money value={daySummary.transferencias} className="font-bold text-slate-700 dark:text-zinc-200" />
+                  </span>
+                  <span>
+                    Saldo{' '}
+                    <Money
+                      value={daySummary.saldo}
+                      className={`font-bold ${daySummary.saldo < 0 ? 'text-rose-500 dark:text-rose-400' : 'text-slate-800 dark:text-zinc-100'}`}
+                    />
+                  </span>
+                </div>
+              </div>
+            )}
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button
                 type="button"
@@ -294,6 +378,16 @@ export function Calendario() {
                 className={btnOutline}
               >
                 Ver em Lançamentos
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  closeModal();
+                  setQuickOpen(true);
+                }}
+                className={btnOutline}
+              >
+                <Plus className="h-4 w-4" /> Novo lançamento
               </button>
               <button type="button" onClick={closeModal} className={btnPrimary}>
                 Fechar

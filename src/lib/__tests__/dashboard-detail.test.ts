@@ -125,4 +125,45 @@ describe('detalhamento dos cartões do Dashboard', () => {
       ],
     );
   });
+
+  it('Despesas: linhas explicadas — realizado + pendentes = total; maior despesa', () => {
+    // Fev/2026: despesa paga 3.500; nada pendente no mês.
+    const d = cardDetail(state, 2026, 2, 'despesas');
+    assert.equal(d.realizadoDespesas, 3500);
+    assert.equal(d.pendentesDespesas, 0);
+    assert.equal(d.realizadoDespesas + d.pendentesDespesas, d.total);
+    assert.equal(d.maiorDespesa?.id, 'd-fev');
+  });
+
+  it('Receitas com pendente: realizado + pendentes = total; maior receita', () => {
+    const withPending: AppState = {
+      ...state,
+      transactions: [
+        ...state.transactions,
+        tx({ id: 'r-fev-pend', date: '2026-02-20', amount: 800, type: 'receita', categoryId: 'cat-rec', status: 'pendente' }),
+        tx({ id: 'r-fev-atras', date: '2026-02-01', amount: 200, type: 'receita', categoryId: 'cat-rec', status: 'atrasado' }),
+      ],
+    };
+    const d = cardDetail(withPending, 2026, 2, 'receitas');
+    assert.equal(d.total, 4000);
+    assert.equal(d.realizadoReceitas, 3000);
+    assert.equal(d.pendentesReceitas, 1000);
+    assert.equal(d.realizadoReceitas + d.pendentesReceitas, d.total);
+    assert.equal(d.maiorReceita?.id, 'r-fev');
+    // O saldo do mês também soma realizado + pendentes dos dois lados.
+    const dm = cardDetail(withPending, 2026, 2, 'saldo-mes');
+    assert.equal(dm.total, 500);
+    assert.equal(dm.realizadoReceitas - dm.realizadoDespesas, -500);
+    assert.equal(dm.pendentesReceitas - dm.pendentesDespesas, 1000);
+  });
+
+  it('opts includeIgnored soma os ignorados; includeOpeningBalance=false tira o saldo inicial', () => {
+    const d = cardDetail(state, 2026, 2, 'despesas', { includeIgnored: true });
+    assert.equal(d.total, 4499); // 3.500 + 999 ignorado
+    assert.equal(d.despesas.length, 2);
+    const s = cardDetail(state, 2026, 2, 'saldo-atual', { includeOpeningBalance: false });
+    assert.equal(s.total, 3100); // 4.100 − 1.000 de saldo inicial
+    assert.equal(s.openingBalance, 0);
+    assert.equal(s.openingBalance + s.months.reduce((sum, m) => sum + m.saldoMes, 0), s.total);
+  });
 });

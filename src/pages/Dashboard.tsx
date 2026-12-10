@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
+  AlertTriangle,
   ArrowDownRight,
   ArrowLeftRight,
   ArrowUpRight,
+  CalendarDays,
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -47,6 +49,8 @@ import {
   yearSummaries,
 } from '../lib/calc';
 import { cardDetail, DETAIL_PAGE, type DetailKind } from '../lib/dashboard-detail';
+import { cardsSummary } from '../lib/cards-summary';
+import { setTxMonthInitial } from '../lib/txmonth-handoff';
 import { categoryIcon } from '../lib/icons';
 import { endpointLabel } from '../lib/invoice';
 import { MONTHS_SHORT } from '../types';
@@ -80,42 +84,98 @@ const STATUS_STYLE: Record<TxStatus, string> = {
 // Quais cartões do resumo aparecem e em que ordem ficam Receitas, Despesas
 // e Saldo do mês. O cartão de Saldo atual pode ser ocultado, mas não muda
 // de lugar (ele carrega o Saldo previsto junto).
+//
+// v2 ("Configurar visão geral"): além de ocultar/reordenar, escolhe a
+// exibição do Resumo (Grade ou Lista), quais seções da visão geral
+// aparecem (Economia mensal, Últimas despesas, Alerta de pendentes,
+// Contas e cartões), quais atalhos aparecem (Contas, Gráficos, Calendário
+// — cada um navega para sua página) e as opções de valores, com efeito
+// real nos números do Resumo:
+// - Exibir valores previstos: mostra/esconde o quadro "Saldo previsto".
+// - Considerar ignoradas nos totais: soma os lançamentos ignorados nas
+//   receitas/despesas e no saldo (padrão: fora, como no resto do app).
+// - Considerar saldo inicial: inclui o saldo inicial no Saldo atual
+//   (padrão: incluído; sem ele, o Saldo atual é só o acumulado dos
+//   lançamentos).
+// NÃO há "Considerar transferências entre perfis" nem "Deduzir saldo das
+// entradas": nosso modelo não tem perfis de transferência nem o conceito
+// de deduzir saldo das entradas — por isso essas opções não existem aqui.
 type ResumoCellKey = 'receitas' | 'despesas' | 'saldo-mes';
-type ResumoKey = 'saldo-atual' | ResumoCellKey;
+type ResumoSectionKey = 'economia' | 'ultimas' | 'alerta-pendentes' | 'contas-cartoes';
+type AtalhoKey = 'atalho-contas' | 'atalho-graficos' | 'atalho-calendario';
+type ResumoKey = 'saldo-atual' | ResumoCellKey | ResumoSectionKey | AtalhoKey;
 
 interface ResumoConfig {
   hidden: ResumoKey[];
   order: ResumoCellKey[];
+  view: 'grade' | 'lista';
+  showPrevista: boolean;
+  includeIgnorados: boolean;
+  includeOpeningBalance: boolean;
 }
 
-const RESUMO_CONFIG_KEY = 'orcamento-familiar:resumo-config-v1';
-const DEFAULT_RESUMO_CONFIG: ResumoConfig = { hidden: [], order: ['receitas', 'despesas', 'saldo-mes'] };
+const RESUMO_CONFIG_KEY = 'orcamento-familiar:resumo-config-v2';
+const RESUMO_CONFIG_KEY_V1 = 'orcamento-familiar:resumo-config-v1';
+const DEFAULT_RESUMO_CONFIG: ResumoConfig = {
+  hidden: [],
+  order: ['receitas', 'despesas', 'saldo-mes'],
+  view: 'grade',
+  showPrevista: true,
+  includeIgnorados: false,
+  includeOpeningBalance: true,
+};
 const RESUMO_LABEL: Record<ResumoKey, string> = {
   'saldo-atual': 'Saldo atual',
   receitas: 'Receitas',
   despesas: 'Despesas',
   'saldo-mes': 'Saldo do mês',
+  economia: 'Economia mensal',
+  ultimas: 'Últimas despesas',
+  'alerta-pendentes': 'Alerta de pendentes',
+  'contas-cartoes': 'Contas e cartões',
+  'atalho-contas': 'Atalho: Contas',
+  'atalho-graficos': 'Atalho: Gráficos',
+  'atalho-calendario': 'Atalho: Calendário',
 };
+const RESUMO_KEYS: ResumoKey[] = [
+  'saldo-atual',
+  'receitas',
+  'despesas',
+  'saldo-mes',
+  'economia',
+  'ultimas',
+  'alerta-pendentes',
+  'contas-cartoes',
+  'atalho-contas',
+  'atalho-graficos',
+  'atalho-calendario',
+];
 
 function loadResumoConfig(): ResumoConfig {
-  try {
-    const raw = localStorage.getItem(RESUMO_CONFIG_KEY);
-    if (!raw) return DEFAULT_RESUMO_CONFIG;
-    const parsed = JSON.parse(raw) as Partial<ResumoConfig>;
-    const order = (parsed.order ?? []).filter(
-      (k): k is ResumoCellKey => k === 'receitas' || k === 'despesas' || k === 'saldo-mes',
-    );
-    const hidden = (parsed.hidden ?? []).filter(
-      (k): k is ResumoKey =>
-        k === 'saldo-atual' || k === 'receitas' || k === 'despesas' || k === 'saldo-mes',
-    );
-    return {
-      hidden,
-      order: [...order, ...DEFAULT_RESUMO_CONFIG.order.filter((k) => !order.includes(k))],
-    };
-  } catch {
-    return DEFAULT_RESUMO_CONFIG;
-  }
+  const parse = (raw: string | null): Partial<ResumoConfig> | null => {
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as Partial<ResumoConfig>;
+    } catch {
+      return null;
+    }
+  };
+  // v2; sem v2, migra a v1 (hidden/order) e completa com os padrões.
+  const parsed = parse(localStorage.getItem(RESUMO_CONFIG_KEY)) ?? parse(localStorage.getItem(RESUMO_CONFIG_KEY_V1)) ?? {};
+  const order = (parsed.order ?? []).filter(
+    (k): k is ResumoCellKey => k === 'receitas' || k === 'despesas' || k === 'saldo-mes',
+  );
+  const hidden = (parsed.hidden ?? []).filter((k): k is ResumoKey =>
+    (RESUMO_KEYS as string[]).includes(k),
+  );
+  return {
+    hidden,
+    order: [...order, ...DEFAULT_RESUMO_CONFIG.order.filter((k) => !order.includes(k))],
+    view: parsed.view === 'lista' ? 'lista' : 'grade',
+    showPrevista: parsed.showPrevista ?? DEFAULT_RESUMO_CONFIG.showPrevista,
+    includeIgnorados: parsed.includeIgnorados ?? DEFAULT_RESUMO_CONFIG.includeIgnorados,
+    includeOpeningBalance: parsed.includeOpeningBalance ?? DEFAULT_RESUMO_CONFIG.includeOpeningBalance,
+  };
 }
 
 /** Linha de lançamento dentro do modal de detalhamento (só leitura). */
@@ -163,6 +223,8 @@ export function Dashboard() {
   const [chartType, setChartType] = useState<'barra' | 'linha' | 'area'>('barra');
   const [resumoConfig, setResumoConfig] = useState<ResumoConfig>(loadResumoConfig);
   const [customizingResumo, setCustomizingResumo] = useState(false);
+  /** Quantidade exibida na seção "Últimas despesas". */
+  const [ultimasCount, setUltimasCount] = useState<5 | 10 | 15>(5);
 
   // Personalização do resumo: persiste só neste aparelho.
   useEffect(() => {
@@ -173,8 +235,17 @@ export function Dashboard() {
     }
   }, [resumoConfig]);
 
-  const summary = useMemo(() => summarizeMonth(state, year, month), [state, year, month]);
-  const acumulado = useMemo(() => accumulatedBalance(state, year, month), [state, year, month]);
+  // Resumo com as opções de valores da configuração: ignorados entram
+  // (ou não) nos totais; sem saldo inicial, o Saldo atual é só o
+  // acumulado dos lançamentos.
+  const summary = useMemo(
+    () => summarizeMonth(state, year, month, { includeIgnored: resumoConfig.includeIgnorados }),
+    [state, year, month, resumoConfig.includeIgnorados],
+  );
+  const acumulado = useMemo(() => {
+    const raw = accumulatedBalance(state, year, month, { includeIgnored: resumoConfig.includeIgnorados });
+    return resumoConfig.includeOpeningBalance ? raw : raw - state.openingBalance;
+  }, [state, year, month, resumoConfig.includeIgnorados, resumoConfig.includeOpeningBalance]);
   const reserva = useMemo(() => totalReserva(state), [state]);
   const byCategory = useMemo(() => spentByCategory(state, year, month), [state, year, month]);
   const txs = useMemo(() => {
@@ -182,6 +253,16 @@ export function Dashboard() {
     const filtered = selectedCategoryId ? all.filter((t) => t.categoryId === selectedCategoryId) : all;
     return [...filtered].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
   }, [state, year, month, selectedCategoryId]);
+
+  /** Últimas despesas (qualquer mês), mais recentes primeiro. */
+  const ultimasDespesas = useMemo(
+    () =>
+      state.transactions
+        .filter((t) => t.type === 'despesa' && !t.ignored)
+        .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
+        .slice(0, ultimasCount),
+    [state, ultimasCount],
+  );
 
   const yearly = useMemo(() => {
     const summaries = yearSummaries(state, year);
@@ -194,10 +275,18 @@ export function Dashboard() {
   }, [state, year]);
 
   // Detalhamento do cartão aberto ("Ver origem") — listas e totais vêm de
-  // cardDetail (lib/dashboard-detail.ts); a soma bate com o cartão.
+  // cardDetail (lib/dashboard-detail.ts); a soma bate com o cartão. As
+  // opções de valores do Resumo vão junto, para o modal bater com o
+  // cartão exibido.
   const detail = useMemo(
-    () => (detailKind && detailKind !== 'previsto' ? cardDetail(state, year, month, detailKind) : null),
-    [state, year, month, detailKind],
+    () =>
+      detailKind && detailKind !== 'previsto'
+        ? cardDetail(state, year, month, detailKind, {
+            includeIgnored: resumoConfig.includeIgnorados,
+            includeOpeningBalance: resumoConfig.includeOpeningBalance,
+          })
+        : null,
+    [state, year, month, detailKind, resumoConfig.includeIgnorados, resumoConfig.includeOpeningBalance],
   );
 
   // Resumo: cartões visíveis e ordem das 3 células pequenas.
@@ -328,6 +417,24 @@ export function Dashboard() {
     };
   }, [state, year, month]);
 
+  // ── Economia mensal ────────────────────────────────────────────────
+  // % economizada no mês = (receitas − despesas) ÷ receitas, com as
+  // receitas/despesas CONSIDERADAS nas linhas abaixo. Reutiliza as opções
+  // do Resumo: "Considerar saldo inicial" soma o saldo inicial às receitas
+  // consideradas; "Considerar ignoradas" já vem no summary; com "Exibir
+  // valores previstos" ligado e valores planejados no mês, usa os valores
+  // PLANEJADOS (a economia passa a ser a prevista). Sem receitas
+  // consideradas, a economia é 0% — nenhum valor é inventado.
+  const economia = useMemo(() => {
+    const usePrevisto = resumoConfig.showPrevista && previsto !== null;
+    const receitasCons = usePrevisto
+      ? previsto.plannedReceitas
+      : summary.receitas + (resumoConfig.includeOpeningBalance ? state.openingBalance : 0);
+    const despesasCons = usePrevisto ? previsto.plannedDespesas : summary.despesas;
+    const pct = receitasCons > 0 ? ((receitasCons - despesasCons) / receitasCons) * 100 : 0;
+    return { pct, receitasCons, despesasCons, usePrevisto };
+  }, [summary, previsto, resumoConfig.showPrevista, resumoConfig.includeOpeningBalance, state.openingBalance]);
+
   // ── Contas e cartões (fatura do mês por cartão) ─────────────────────────
   const contas = useMemo(
     () =>
@@ -340,6 +447,21 @@ export function Dashboard() {
     [state, year, month],
   );
   const reservaTarget = useMemo(() => state.goals.reduce((s, g) => s + g.target, 0), [state]);
+
+  /** Resumo dos cartões do mês (faturas, limites, % usado). */
+  const resumoCartoes = useMemo(() => cardsSummary(state, year, month), [state, year, month]);
+
+  /** Despesas pendentes do mês exibido (pendente + atrasado, sem ignorados). */
+  const pendentesMes = useMemo(() => {
+    const list = monthTransactions(state, year, month).filter(
+      (t) => t.type === 'despesa' && !t.ignored && t.status !== 'pago',
+    );
+    return {
+      count: list.length,
+      total: list.reduce((s, t) => s + t.amount, 0),
+      atrasadas: list.filter((t) => t.status === 'atrasado').length,
+    };
+  }, [state, year, month]);
 
   const budgeted = useMemo(
     () =>
@@ -423,16 +545,7 @@ export function Dashboard() {
               </span>
               <span className="mt-1.5 block text-xs font-semibold text-accent">Ver origem ›</span>
             </button>
-            {previsto === null ? (
-              <div className="shrink-0 rounded-2xl bg-white/70 px-3 py-2 text-right shadow-sm dark:bg-zinc-900/60">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">
-                  Saldo previsto
-                </p>
-                <p className="mt-0.5 max-w-[10rem] text-xs leading-snug text-slate-500 dark:text-zinc-400">
-                  Planeje valores na grade para ver a previsão do fim do mês.
-                </p>
-              </div>
-            ) : (
+            {previsto !== null && resumoConfig.showPrevista ? (
               <button
                 type="button"
                 onClick={() => setDetailKind('previsto')}
@@ -448,14 +561,31 @@ export function Dashboard() {
                 <span className="block text-[11px] text-slate-500 dark:text-zinc-400">no fim do mês</span>
                 <span className="mt-0.5 block text-[11px] font-semibold text-accent">Ver composição ›</span>
               </button>
-            )}
+            ) : previsto === null && resumoConfig.showPrevista ? (
+              <div className="shrink-0 rounded-2xl bg-white/70 px-3 py-2 text-right shadow-sm dark:bg-zinc-900/60">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">
+                  Saldo previsto
+                </p>
+                <p className="mt-0.5 max-w-[10rem] text-xs leading-snug text-slate-500 dark:text-zinc-400">
+                  Planeje valores na grade para ver a previsão do fim do mês.
+                </p>
+              </div>
+            ) : null}
           </div>
         </div>
         )}
         {visibleResumoCells.length > 0 && (
           <div
-            className="grid divide-x divide-slate-100 px-2 py-3 dark:divide-zinc-800"
-            style={{ gridTemplateColumns: `repeat(${visibleResumoCells.length}, minmax(0, 1fr))` }}
+            className={`grid px-2 py-3 ${
+              resumoConfig.view === 'lista'
+                ? 'divide-y divide-slate-100 dark:divide-zinc-800'
+                : 'divide-x divide-slate-100 dark:divide-zinc-800'
+            }`}
+            style={{
+              gridTemplateColumns: `repeat(${
+                resumoConfig.view === 'lista' ? 1 : visibleResumoCells.length
+              }, minmax(0, 1fr))`,
+            }}
           >
             {visibleResumoCells.map((key) => resumoCell(key))}
           </div>
@@ -463,61 +593,317 @@ export function Dashboard() {
       </section>
       )}
 
-      {/* ── Personalizar resumo ─────────────────────────────────── */}
+      {/* ── Configurar visão geral ───────────────────────────────
+          Abre o modal com cartões, seções, atalhos, exibição e opções de
+          valores do Resumo. Vale só neste aparelho (localStorage). */}
       <div className="flex justify-end">
         <button
           type="button"
-          onClick={() => setCustomizingResumo((v) => !v)}
-          aria-expanded={customizingResumo}
+          onClick={() => setCustomizingResumo(true)}
           className="flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-semibold text-slate-400 transition hover:text-slate-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:text-zinc-500 dark:hover:text-zinc-300"
         >
-          <Settings2 className="h-3.5 w-3.5" /> Personalizar resumo
+          <Settings2 className="h-3.5 w-3.5" /> Configurar visão geral
         </button>
       </div>
-      {customizingResumo && (
+
+      {/* ── Alerta de pendentes ──────────────────────────────────
+          Só aparece quando há despesas pendentes no mês exibido.
+          "Verificar" leva para Despesas já filtrada (pendente + atrasado,
+          no mesmo mês) — ver o handoff em lib/txmonth-handoff.ts. */}
+      {!resumoHidden('alerta-pendentes') && pendentesMes.count > 0 && (
+        <Card className="border-amber-200/80 p-4 sm:p-5 dark:border-amber-500/30">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400">
+              <AlertTriangle className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold text-slate-900 dark:text-white">
+                {pendentesMes.count} {pendentesMes.count === 1 ? 'despesa pendente' : 'despesas pendentes'} no
+                total de <Money value={pendentesMes.total} />
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {pendentesMes.atrasadas > 0
+                  ? `Inclui ${pendentesMes.atrasadas} ${pendentesMes.atrasadas === 1 ? 'vencida' : 'vencidas'} — confira antes do vencimento.`
+                  : 'Nenhuma vencida neste mês — confira antes do vencimento.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setTxMonthInitial({ status: 'nao-pagas', year, month });
+                setPage('despesas');
+              }}
+              className="shrink-0 rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-amber-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+            >
+              Verificar
+            </button>
+          </div>
+        </Card>
+      )}
+
+      {/* ── Atalhos ──────────────────────────────────────────────
+          Atalhos para Contas, Gráficos e Calendário; cada um pode ser
+          ligado/desligado em "Configurar visão geral". A linha some
+          quando os três atalhos estão desligados. */}
+      {(['atalho-contas', 'atalho-graficos', 'atalho-calendario'] as AtalhoKey[]).some(
+        (k) => !resumoConfig.hidden.includes(k),
+      ) && (
+          <div className="flex flex-wrap gap-2">
+            {!resumoConfig.hidden.includes('atalho-contas') && (
+              <button
+                type="button"
+                onClick={() => setPage('contas')}
+                className="flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:border-zinc-800 dark:bg-[#18181B] dark:text-zinc-200"
+              >
+                <Landmark className="h-3.5 w-3.5 text-accent" /> Contas
+              </button>
+            )}
+            {!resumoConfig.hidden.includes('atalho-graficos') && (
+              <button
+                type="button"
+                onClick={() => setPage('graficos')}
+                className="flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:border-zinc-800 dark:bg-[#18181B] dark:text-zinc-200"
+              >
+                <TrendingUp className="h-3.5 w-3.5 text-accent" /> Gráficos
+              </button>
+            )}
+            {!resumoConfig.hidden.includes('atalho-calendario') && (
+              <button
+                type="button"
+                onClick={() => setPage('calendario')}
+                className="flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm transition hover:shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:border-zinc-800 dark:bg-[#18181B] dark:text-zinc-200"
+              >
+                <CalendarDays className="h-3.5 w-3.5 text-accent" /> Calendário
+              </button>
+            )}
+          </div>
+        )}
+
+      {/* ── Economia mensal ─────────────────────────────────────
+          % economizada no mês, com as receitas/despesas consideradas.
+          A engrenagem abre a mesma tela "Configurar visão geral" — as
+          opções de valores são as mesmas do Resumo, sem duplicar telas. */}
+      {!resumoHidden('economia') && (
         <Card className="p-4 sm:p-5">
-          <h3 className="font-semibold text-slate-900 dark:text-white">Personalizar resumo</h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Escolha quais cartões aparecem e em que ordem. Vale só neste aparelho.
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="font-semibold text-slate-900 dark:text-white">Economia mensal</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {economia.usePrevisto
+                  ? 'Com os valores previstos do mês.'
+                  : 'Quanto das receitas do mês sobrou depois das despesas.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCustomizingResumo(true)}
+              aria-label="Configurar economia mensal"
+              title="Configurar economia mensal"
+              className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+            >
+              <Settings2 className="h-4 w-4" />
+            </button>
+          </div>
+          <p
+            className={`mt-3 text-3xl font-extrabold tracking-tight tabular-nums ${
+              economia.pct >= 0
+                ? 'text-emerald-600 dark:text-emerald-400'
+                : 'text-rose-600 dark:text-rose-400'
+            }`}
+          >
+            {Math.round(Math.abs(economia.pct))}%
           </p>
-          <ul className="mt-3 space-y-2">
-            {(['saldo-atual', ...resumoConfig.order] as ResumoKey[]).map((key) => (
-              <li key={key} className="flex items-center justify-between gap-2">
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            {economia.pct >= 0 ? 'economizado no mês' : 'acima das receitas no mês'}
+          </p>
+          <dl className="mt-3 space-y-1.5 border-t border-slate-100 pt-3 text-sm dark:border-zinc-800">
+            <div className="flex items-baseline justify-between gap-2">
+              <dt className="text-slate-600 dark:text-zinc-300">Receitas consideradas</dt>
+              <dd className="shrink-0 font-semibold tabular-nums text-slate-900 dark:text-white">
+                <Money value={economia.receitasCons} />
+              </dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-2">
+              <dt className="text-slate-600 dark:text-zinc-300">Despesas consideradas</dt>
+              <dd className="shrink-0 font-semibold tabular-nums text-slate-900 dark:text-white">
+                <Money value={economia.despesasCons} />
+              </dd>
+            </div>
+          </dl>
+          {economia.receitasCons <= 0 && (
+            <p className="mt-2 text-xs text-slate-400 dark:text-zinc-500">
+              Sem receitas consideradas no mês — a economia fica em 0%.
+            </p>
+          )}
+        </Card>
+      )}
+
+      {/* ── Modal "Configurar visão geral" ─────────────────────── */}
+      <Modal
+        open={customizingResumo}
+        onClose={() => setCustomizingResumo(false)}
+        title="Configurar visão geral"
+      >
+        <div className="space-y-5">
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Escolha o que aparece na visão geral e como os valores são calculados. Vale só neste aparelho.
+          </p>
+
+          <section>
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Cartões do resumo</h3>
+            <ul className="mt-2 space-y-2">
+              {(['saldo-atual', ...resumoConfig.order] as ResumoKey[]).map((key) => (
+                <li key={key} className="flex items-center justify-between gap-2">
+                  <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700 dark:text-zinc-200">
+                    <input
+                      type="checkbox"
+                      checked={!resumoConfig.hidden.includes(key)}
+                      onChange={() => toggleResumoHidden(key)}
+                      className="h-4 w-4 accent-[var(--accent)]"
+                    />
+                    {RESUMO_LABEL[key]}
+                  </label>
+                  {key !== 'saldo-atual' && (
+                    <span className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => moveResumoCell(key as ResumoCellKey, -1)}
+                        disabled={resumoConfig.order.indexOf(key as ResumoCellKey) === 0}
+                        aria-label={`Mover ${RESUMO_LABEL[key]} para cima`}
+                        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-30 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                      >
+                        <ChevronUp className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveResumoCell(key as ResumoCellKey, 1)}
+                        disabled={resumoConfig.order.indexOf(key as ResumoCellKey) === resumoConfig.order.length - 1}
+                        aria-label={`Mover ${RESUMO_LABEL[key]} para baixo`}
+                        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-30 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                      >
+                        <ChevronDown className="h-4 w-4" />
+                      </button>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section>
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Seções da visão geral</h3>
+            <ul className="mt-2 space-y-2">
+              {(['economia', 'ultimas', 'alerta-pendentes', 'contas-cartoes'] as ResumoSectionKey[]).map((key) => (
+                <li key={key}>
+                  <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700 dark:text-zinc-200">
+                    <input
+                      type="checkbox"
+                      checked={!resumoConfig.hidden.includes(key)}
+                      onChange={() => toggleResumoHidden(key)}
+                      className="h-4 w-4 accent-[var(--accent)]"
+                    />
+                    {RESUMO_LABEL[key]}
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section>
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Atalhos</h3>
+            <ul className="mt-2 space-y-2">
+              {(['atalho-contas', 'atalho-graficos', 'atalho-calendario'] as AtalhoKey[]).map((key) => (
+                <li key={key}>
+                  <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700 dark:text-zinc-200">
+                    <input
+                      type="checkbox"
+                      checked={!resumoConfig.hidden.includes(key)}
+                      onChange={() => toggleResumoHidden(key)}
+                      className="h-4 w-4 accent-[var(--accent)]"
+                    />
+                    {RESUMO_LABEL[key]}
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section>
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Exibição do resumo</h3>
+            <div
+              role="group"
+              aria-label="Exibição do resumo"
+              className="mt-2 flex rounded-full bg-slate-100 p-1 dark:bg-zinc-800"
+            >
+              {(
+                [
+                  ['grade', 'Grade'],
+                  ['lista', 'Lista'],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={resumoConfig.view === value}
+                  onClick={() => setResumoConfig((cur) => ({ ...cur, view: value }))}
+                  className={`flex-1 rounded-full px-3 py-1.5 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                    resumoConfig.view === value
+                      ? 'bg-white text-slate-900 shadow-sm dark:bg-zinc-900 dark:text-white'
+                      : 'text-slate-500 hover:text-slate-700 dark:text-zinc-400 dark:hover:text-zinc-200'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section>
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Valores</h3>
+            <ul className="mt-2 space-y-2">
+              <li>
                 <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700 dark:text-zinc-200">
                   <input
                     type="checkbox"
-                    checked={!resumoConfig.hidden.includes(key)}
-                    onChange={() => toggleResumoHidden(key)}
+                    checked={resumoConfig.showPrevista}
+                    onChange={(e) => setResumoConfig((cur) => ({ ...cur, showPrevista: e.target.checked }))}
                     className="h-4 w-4 accent-[var(--accent)]"
                   />
-                  {RESUMO_LABEL[key]}
+                  Exibir valores previstos
                 </label>
-                {key !== 'saldo-atual' && (
-                  <span className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => moveResumoCell(key, -1)}
-                      disabled={resumoConfig.order.indexOf(key) === 0}
-                      aria-label={`Mover ${RESUMO_LABEL[key]} para cima`}
-                      className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-30 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-                    >
-                      <ChevronUp className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => moveResumoCell(key, 1)}
-                      disabled={resumoConfig.order.indexOf(key) === resumoConfig.order.length - 1}
-                      aria-label={`Mover ${RESUMO_LABEL[key]} para baixo`}
-                      className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-30 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-                    >
-                      <ChevronDown className="h-4 w-4" />
-                    </button>
-                  </span>
-                )}
               </li>
-            ))}
-          </ul>
-          <div className="mt-3 flex justify-end">
+              <li>
+                <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700 dark:text-zinc-200">
+                  <input
+                    type="checkbox"
+                    checked={resumoConfig.includeIgnorados}
+                    onChange={(e) => setResumoConfig((cur) => ({ ...cur, includeIgnorados: e.target.checked }))}
+                    className="h-4 w-4 accent-[var(--accent)]"
+                  />
+                  Considerar ignoradas nos totais
+                </label>
+              </li>
+              <li>
+                <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700 dark:text-zinc-200">
+                  <input
+                    type="checkbox"
+                    checked={resumoConfig.includeOpeningBalance}
+                    onChange={(e) =>
+                      setResumoConfig((cur) => ({ ...cur, includeOpeningBalance: e.target.checked }))
+                    }
+                    className="h-4 w-4 accent-[var(--accent)]"
+                  />
+                  Considerar saldo inicial
+                </label>
+              </li>
+            </ul>
+            <p className="mt-3 text-xs leading-relaxed text-slate-400 dark:text-zinc-500">
+              Não há opção de transferências entre perfis nem de deduzir saldo das entradas: o modelo não
+              tem perfis de transferência nem esse conceito.
+            </p>
+          </section>
+
+          <div className="flex items-center justify-between">
             <button
               type="button"
               onClick={() => setResumoConfig(DEFAULT_RESUMO_CONFIG)}
@@ -525,13 +911,22 @@ export function Dashboard() {
             >
               Restaurar padrão
             </button>
+            <button
+              type="button"
+              onClick={() => setCustomizingResumo(false)}
+              className="rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-white transition hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              Concluir
+            </button>
           </div>
-        </Card>
-      )}
+        </div>
+      </Modal>
 
       {/* ── Contas e cartões ───────────────────────────────────
           Cada cartão é um cartão com a fatura do mês e o uso do limite;
-          a reserva aparece junto, com o progresso das metas. */}
+          a reserva aparece junto, com o progresso das metas. A seção pode
+          ser ocultada em "Configurar visão geral". */}
+      {!resumoHidden('contas-cartoes') && (
       <section aria-label="Contas e cartões">
         <div className="mb-2 flex items-center justify-between">
           <h2 className="font-semibold text-slate-900 dark:text-white">Contas e cartões</h2>
@@ -543,6 +938,62 @@ export function Dashboard() {
             Ver cartões <ChevronRight className="h-3.5 w-3.5" />
           </button>
         </div>
+        {/* Resumo dos cartões: totais do mês, próxima fatura, limites. */}
+        {contas.length > 0 && (
+          <Card className="mb-3 p-4 sm:p-5">
+            <div className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
+              <div>
+                <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">
+                  Fatura total · {resumoCartoes.faturaMesLabel}
+                </p>
+                <p className="mt-0.5 text-base font-bold text-slate-900 tabular-nums dark:text-white">
+                  <Money value={resumoCartoes.faturaMes} />
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">
+                  Próxima fatura · {resumoCartoes.proximaFaturaLabel}
+                </p>
+                <p className="mt-0.5 text-base font-bold text-slate-900 tabular-nums dark:text-white">
+                  <Money value={resumoCartoes.proximaFatura} />
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">Limite total</p>
+                <p className="mt-0.5 text-base font-bold text-slate-900 tabular-nums dark:text-white">
+                  <Money value={resumoCartoes.limiteTotal} />
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">Faturas a pagar</p>
+                <p className="mt-0.5 text-base font-bold text-slate-900 tabular-nums dark:text-white">
+                  <Money value={resumoCartoes.faturasAPagar} />
+                </p>
+                <p className="text-[11px] text-slate-400">
+                  {resumoCartoes.faturasAPagarCount}{' '}
+                  {resumoCartoes.faturasAPagarCount === 1 ? 'parcela não paga' : 'parcelas não pagas'}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">Limite disponível</p>
+                <p className="mt-0.5 text-base font-bold text-slate-900 tabular-nums dark:text-white">
+                  <Money value={resumoCartoes.limiteDisponivel} />
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-medium text-slate-500 dark:text-zinc-400">
+                  {Math.round(resumoCartoes.usoPct)}% do limite usado
+                </p>
+                <div className="mt-2">
+                  <ProgressBar
+                    value={resumoCartoes.usoPct}
+                    tone={resumoCartoes.usoPct < 70 ? 'green' : resumoCartoes.usoPct < 90 ? 'amber' : 'red'}
+                  />
+                </div>
+              </div>
+            </div>
+          </Card>
+        )}
         {contas.length === 0 && state.goals.length === 0 ? (
           <Card className="p-4 sm:p-5">
             <EmptyState
@@ -633,6 +1084,7 @@ export function Dashboard() {
           </div>
         )}
       </section>
+      )}
 
       {/* ── Gastos por categoria ────────────────────────────────
           Lista com ícone, barra de progresso e valor (estilo MF),
@@ -911,6 +1363,86 @@ export function Dashboard() {
         )}
       </Card>
 
+      {/* ── Últimas despesas ───────────────────────────────────
+          As despesas mais recentes (qualquer mês), com seletor de
+          quantidade: 5, 10 ou 15 lançamentos. */}
+      {!resumoHidden('ultimas') && (
+        <Card className="p-4 rounded-3xl sm:p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="font-semibold text-slate-900 dark:text-white">Últimas despesas</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                As despesas mais recentes, da mais nova para a mais antiga.
+              </p>
+            </div>
+            <div
+              role="group"
+              aria-label="Quantidade de últimas despesas"
+              className="flex rounded-full bg-slate-100 p-1 dark:bg-zinc-800"
+            >
+              {([5, 10, 15] as const).map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  aria-pressed={ultimasCount === n}
+                  onClick={() => setUltimasCount(n)}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                    ultimasCount === n
+                      ? 'bg-white text-slate-900 shadow-sm dark:bg-zinc-900 dark:text-white'
+                      : 'text-slate-500 hover:text-slate-700 dark:text-zinc-400 dark:hover:text-zinc-200'
+                  }`}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+          </div>
+          {ultimasDespesas.length === 0 ? (
+            <div className="py-4">
+              <EmptyState
+                icon={Receipt}
+                title="Nenhuma despesa registrada"
+                description="Quando houver despesas, as mais recentes aparecem aqui."
+              />
+            </div>
+          ) : (
+            <ul className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
+              {ultimasDespesas.map((tx) => {
+                const cat = state.categories.find((c) => c.id === tx.categoryId);
+                const Icon = categoryIcon(cat?.icon ?? 'Tag');
+                return (
+                  <li key={tx.id} className="flex items-center gap-3 py-2.5">
+                    <span
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+                      style={{ backgroundColor: `${cat?.color ?? '#94a3b8'}22`, color: cat?.color ?? '#94a3b8' }}
+                    >
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-slate-900 dark:text-white">
+                        {tx.description}
+                      </p>
+                      <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                        {cat?.name ?? 'Sem categoria'} · {formatDateBR(tx.date)}
+                        {tx.cardId ? ` · ${state.cards.find((c) => c.id === tx.cardId)?.name ?? 'Cartão'}` : ''}
+                      </p>
+                    </div>
+                    <span
+                      className={`hidden shrink-0 rounded-full px-2 py-0.5 text-xs font-medium sm:inline-block ${STATUS_STYLE[tx.status]}`}
+                    >
+                      {STATUS_LABEL[tx.status]}
+                    </span>
+                    <span className="shrink-0 text-sm font-bold text-rose-600 tabular-nums dark:text-rose-400">
+                      <Money value={-tx.amount} />
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
+      )}
+
       {/* ── Lançamentos do mês ────────────────────────────────── */}
       <Card className="p-4 rounded-3xl sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1150,8 +1682,120 @@ export function Dashboard() {
                       <Money value={-detail.despesas.reduce((s, t) => s + t.amount, 0)} />
                     </dd>
                   </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-slate-600 dark:text-zinc-300">
+                      Receitas pendentes <span className="text-xs text-slate-400">(ainda não pagas)</span>
+                    </dt>
+                    <dd className="shrink-0 font-semibold tabular-nums text-amber-600 dark:text-amber-400">
+                      <Money value={detail.pendentesReceitas} />
+                    </dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-slate-600 dark:text-zinc-300">
+                      Despesas pendentes <span className="text-xs text-slate-400">(ainda não pagas)</span>
+                    </dt>
+                    <dd className="shrink-0 font-semibold tabular-nums text-amber-600 dark:text-amber-400">
+                      <Money value={detail.pendentesDespesas} />
+                    </dd>
+                  </div>
                   <div className="flex items-baseline justify-between gap-2 border-t border-slate-200 pt-2 dark:border-zinc-700">
                     <dt className="font-bold text-slate-900 dark:text-white">= Saldo do mês</dt>
+                    <dd className="shrink-0 font-extrabold tabular-nums text-slate-900 dark:text-white">
+                      <Money value={detail.total} />
+                    </dd>
+                  </div>
+                </dl>
+                <p className="mt-2 text-xs text-slate-400 dark:text-zinc-500">
+                  O total soma realizado + pendente dos dois lados: (
+                  <Money value={detail.realizadoReceitas} /> −{' '}
+                  <Money value={detail.realizadoDespesas} />) + (<Money value={detail.pendentesReceitas} /> −{' '}
+                  <Money value={detail.pendentesDespesas} />).
+                </p>
+              </div>
+            )}
+
+            {detail.kind === 'receitas' && (
+              <div className="rounded-2xl bg-slate-50 p-4 text-sm dark:bg-zinc-800/70">
+                <p className="font-semibold text-slate-900 dark:text-white">Como o valor é composto</p>
+                <dl className="mt-2 space-y-1.5">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-slate-600 dark:text-zinc-300">
+                      Total realizado <span className="text-xs text-slate-400">(só pagas)</span>
+                    </dt>
+                    <dd className="shrink-0 font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                      <Money value={detail.realizadoReceitas} />
+                    </dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-slate-600 dark:text-zinc-300">
+                      Valores pendentes <span className="text-xs text-slate-400">(ainda não pagos)</span>
+                    </dt>
+                    <dd className="shrink-0 font-semibold tabular-nums text-amber-600 dark:text-amber-400">
+                      <Money value={detail.pendentesReceitas} />
+                    </dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-slate-600 dark:text-zinc-300">Maior receita do mês</dt>
+                    <dd className="shrink-0 text-right font-semibold tabular-nums text-slate-900 dark:text-white">
+                      {detail.maiorReceita ? (
+                        <>
+                          <Money value={detail.maiorReceita.amount} />
+                          <span className="block max-w-[12rem] truncate text-[11px] font-normal text-slate-400">
+                            {detail.maiorReceita.description}
+                          </span>
+                        </>
+                      ) : (
+                        '—'
+                      )}
+                    </dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2 border-t border-slate-200 pt-2 dark:border-zinc-700">
+                    <dt className="font-bold text-slate-900 dark:text-white">= Receitas do mês</dt>
+                    <dd className="shrink-0 font-extrabold tabular-nums text-slate-900 dark:text-white">
+                      <Money value={detail.total} />
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            )}
+
+            {detail.kind === 'despesas' && (
+              <div className="rounded-2xl bg-slate-50 p-4 text-sm dark:bg-zinc-800/70">
+                <p className="font-semibold text-slate-900 dark:text-white">Como o valor é composto</p>
+                <dl className="mt-2 space-y-1.5">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-slate-600 dark:text-zinc-300">
+                      Total realizado <span className="text-xs text-slate-400">(só pagas)</span>
+                    </dt>
+                    <dd className="shrink-0 font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                      <Money value={detail.realizadoDespesas} />
+                    </dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-slate-600 dark:text-zinc-300">
+                      Valores pendentes <span className="text-xs text-slate-400">(ainda não pagos)</span>
+                    </dt>
+                    <dd className="shrink-0 font-semibold tabular-nums text-amber-600 dark:text-amber-400">
+                      <Money value={detail.pendentesDespesas} />
+                    </dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-slate-600 dark:text-zinc-300">Maior despesa do mês</dt>
+                    <dd className="shrink-0 text-right font-semibold tabular-nums text-slate-900 dark:text-white">
+                      {detail.maiorDespesa ? (
+                        <>
+                          <Money value={detail.maiorDespesa.amount} />
+                          <span className="block max-w-[12rem] truncate text-[11px] font-normal text-slate-400">
+                            {detail.maiorDespesa.description}
+                          </span>
+                        </>
+                      ) : (
+                        '—'
+                      )}
+                    </dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2 border-t border-slate-200 pt-2 dark:border-zinc-700">
+                    <dt className="font-bold text-slate-900 dark:text-white">= Despesas do mês</dt>
                     <dd className="shrink-0 font-extrabold tabular-nums text-slate-900 dark:text-white">
                       <Money value={detail.total} />
                     </dd>

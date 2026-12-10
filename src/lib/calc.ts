@@ -23,15 +23,22 @@ export function monthTransactions(state: AppState, year: number, month: number):
   });
 }
 
-export function summarizeMonth(state: AppState, year: number, month: number): MonthSummary {
+export function summarizeMonth(
+  state: AppState,
+  year: number,
+  month: number,
+  opts?: { includeIgnored?: boolean },
+): MonthSummary {
   const txs = monthTransactions(state, year, month);
   let receitas = 0;
   let fixas = 0;
   let cartoes = 0;
   let eventuais = 0;
   for (const t of txs) {
-    // Transferências e lançamentos ignorados não entram em nenhum total.
-    if (t.type === 'transferencia' || t.ignored) continue;
+    // Transferências não entram em nenhum total. Lançamentos ignorados
+    // ficam de fora, salvo quando a opção includeIgnored está ligada
+    // (Resumo configurável do Dashboard).
+    if (t.type === 'transferencia' || (!opts?.includeIgnored && t.ignored)) continue;
     const kind = categoryKind(state, t.categoryId);
     if (t.type === 'receita') receitas += t.amount;
     else if (kind === 'cartao' || t.cardId) cartoes += t.amount;
@@ -43,12 +50,18 @@ export function summarizeMonth(state: AppState, year: number, month: number): Mo
 }
 
 /** Saldo acumulado até o fim de (year, month), partindo do saldo inicial. */
-export function accumulatedBalance(state: AppState, year: number, month: number): number {
+export function accumulatedBalance(
+  state: AppState,
+  year: number,
+  month: number,
+  opts?: { includeIgnored?: boolean },
+): number {
   let acc = state.openingBalance;
   const sorted = [...state.transactions].sort((a, b) => a.date.localeCompare(b.date));
   for (const t of sorted) {
-    // Transferências e lançamentos ignorados não entram no saldo.
-    if (t.type === 'transferencia' || t.ignored) continue;
+    // Transferências não entram no saldo. Ignorados ficam de fora, salvo
+    // com includeIgnored (Resumo configurável do Dashboard).
+    if (t.type === 'transferencia' || (!opts?.includeIgnored && t.ignored)) continue;
     const tm = txMonth(t);
     if (tm.year < year || (tm.year === year && tm.month <= month)) {
       acc += t.type === 'receita' ? t.amount : -t.amount;
@@ -57,8 +70,12 @@ export function accumulatedBalance(state: AppState, year: number, month: number)
   return acc;
 }
 
-export function yearSummaries(state: AppState, year: number): MonthSummary[] {
-  return Array.from({ length: 12 }, (_, i) => summarizeMonth(state, year, i + 1));
+export function yearSummaries(
+  state: AppState,
+  year: number,
+  opts?: { includeIgnored?: boolean },
+): MonthSummary[] {
+  return Array.from({ length: 12 }, (_, i) => summarizeMonth(state, year, i + 1, opts));
 }
 
 export function totalReserva(state: AppState): number {
