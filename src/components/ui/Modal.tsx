@@ -42,7 +42,7 @@ export function Modal({
             className="absolute inset-0 cursor-default bg-slate-900/50 backdrop-blur-[2px] dark:bg-black/60"
           />
           <motion.div
-            className="relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-white shadow-2xl sm:max-w-lg sm:rounded-3xl dark:bg-zinc-900 dark:shadow-black/60"
+            className="relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl sm:max-w-lg sm:rounded-3xl dark:bg-zinc-900 dark:shadow-black/60"
             initial={{ y: 80, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 80, opacity: 0 }}

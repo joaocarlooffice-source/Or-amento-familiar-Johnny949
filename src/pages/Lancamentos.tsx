@@ -10,6 +10,7 @@ import { formatDateBR, toISODate } from '../lib/format';
 import { monthTransactions } from '../lib/calc';
 import { endpointLabel } from '../lib/invoice';
 import { categoryIcon } from '../lib/icons';
+import { safeAreaBottom } from '../lib/safe-area';
 import { OWNER_LABELS } from '../data/seed-categories';
 import type { Owner, Transaction, TxStatus, TxType } from '../types';
 import { Money } from '../components/ui/Money';
@@ -180,7 +181,9 @@ function TxRowMenu({
     };
   }, [onClose]);
 
-  const top = Math.min(anchorRect.bottom + 6, window.innerHeight - 320);
+  // O menu tem ~320px de altura; o teto garante que ele termine acima da
+  // área de gestos (tela cheia) e da borda inferior da tela.
+  const top = Math.min(anchorRect.bottom + 6, window.innerHeight - 320 - safeAreaBottom());
   const left = Math.max(8, Math.min(anchorRect.right - 220, window.innerWidth - 228));
 
   const itemCls =

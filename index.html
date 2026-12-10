@@ -16,13 +16,15 @@
       } catch (e) {
         document.documentElement.dataset.accent = 'esmeralda';
       }
-      // Barras do sistema (PWA instalado): cor de DESTAQUE escolhida
-      // (esmeralda #10b981 por padrão), escurecida 35% no modo escuro para
-      // os ícones do sistema ficarem legíveis. O React mantém o meta
-      // sincronizado quando destaque/modo mudam; isto só evita o flash
-      // inicial. Atenção: o manifest só é relido na instalação — o app já
-      // instalado precisa ser desinstalado e instalado de novo para a
-      // barra do sistema pegar a cor nova.
+      // Cor do tema para o Chrome (barra do navegador / splash). O app
+      // instalado roda em display: fullscreen (ver public/manifest.webmanifest),
+      // então não há barras do sistema dentro dele: elas só aparecem com o
+      // deslize a partir da borda. A cor de destaque é aplicada ao meta
+      // mesmo assim, para o navegador e a tela de abertura. O React mantém
+      // o meta sincronizado quando destaque/modo mudam; isto só evita o
+      // flash inicial. Atenção: o manifest só é relido na instalação — o
+      // app já instalado precisa ser desinstalado e instalado de novo para
+      // o modo tela cheia valer.
       try {
         var theme = localStorage.getItem('orcamento-familiar:theme');
         var pretao = theme === 'pretao';

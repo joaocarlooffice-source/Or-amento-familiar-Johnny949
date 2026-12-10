@@ -123,7 +123,7 @@ export function AmountCalculator({
             className="absolute inset-0 cursor-default bg-slate-900/50 backdrop-blur-[2px] dark:bg-black/60"
           />
           <motion.div
-            className="relative w-full max-w-md rounded-t-3xl bg-white px-5 pb-6 pt-3 shadow-2xl sm:rounded-3xl dark:bg-zinc-900 dark:shadow-black/60"
+            className="relative w-full max-w-md rounded-t-3xl bg-white px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-3 shadow-2xl sm:rounded-3xl dark:bg-zinc-900 dark:shadow-black/60"
             initial={{ y: 120, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 120, opacity: 0 }}

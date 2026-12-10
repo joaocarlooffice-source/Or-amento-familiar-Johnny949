@@ -3,6 +3,15 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ── Safe-area (tela cheia) ───────────────────────────────────────────────
+   Com display: fullscreen o conteúdo passa por baixo das áreas do sistema
+   (relógio/câmera em cima, gestos embaixo). Os insets são usados pelo CSS
+   (env(...)) e, via estas variáveis, pelo JS (Select, menus flutuantes). */
+:root {
+  --sat: env(safe-area-inset-top);
+  --sab: env(safe-area-inset-bottom);
+}
+
 html, body, #root { height: 100%; }
 
 body {

@@ -281,8 +281,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         {/* ── Coluna principal ───────────────────────────────── */}
         <div className="flex min-w-0 flex-1 flex-col">
-          {/* Topo */}
-          <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-[#F8FAFC]/85 backdrop-blur-md dark:border-zinc-800 dark:bg-[#09090B]/85">
+          {/* Topo — em tela cheia o conteúdo passa por baixo da área do
+              relógio/câmera; o safe-area em cima evita o corte. */}
+          <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-[#F8FAFC]/85 pt-[env(safe-area-inset-top)] backdrop-blur-md dark:border-zinc-800 dark:bg-[#09090B]/85">
             <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
               <div className="flex min-w-0 items-center gap-3">
                 <button
@@ -405,7 +406,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </header>
 
           {/* Conteúdo — sem bottom nav: só o respiro normal no rodapé */}
-          <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-8 pt-4 sm:px-6 sm:pt-6 md:pb-10">
+          <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-4 sm:px-6 sm:pt-6 md:pb-10">
             {children}
           </main>
         </div>
@@ -437,7 +438,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               {/* Cabeçalho do app — sem perfil do usuário (decisão dele):
                   só ícone + nome do app + nome da casa. */}
-              <div className="flex items-center gap-3 border-b border-slate-200/80 px-4 pb-4 pt-5 dark:border-zinc-800">
+              <div className="flex items-center gap-3 border-b border-slate-200/80 px-4 pb-4 pt-[calc(1.25rem+env(safe-area-inset-top))] dark:border-zinc-800">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent text-white shadow-sm">
                   <Wallet className="h-5 w-5" />
                 </div>
@@ -490,7 +491,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </nav>
 
               {/* Rodapé do drawer: modo escuro + sincronização */}
-              <div className="space-y-2 border-t border-slate-200/80 p-3 dark:border-zinc-800">
+              <div className="space-y-2 border-t border-slate-200/80 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] dark:border-zinc-800">
                 <button
                   type="button"
                   onClick={toggleDark}
@@ -548,7 +549,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               aria-hidden="true"
               className="fixed inset-0 z-50 bg-black/50"
             />
-            <div className="pointer-events-none fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center">
+            <div className="pointer-events-none fixed inset-0 z-50 flex items-end justify-center p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:items-center">
               <motion.div
                 key="about-card"
                 role="dialog"

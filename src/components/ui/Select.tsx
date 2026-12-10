@@ -13,6 +13,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, ChevronDown } from 'lucide-react';
+import { safeAreaBottom } from '../../lib/safe-area';
+import {
+  estimatePanelHeight,
+  resolvePanelPlacement,
+  type PanelPlacement,
+} from '../../lib/select-placement';
+
+// A decisão de onde o painel abre vive na função pura
+// `resolvePanelPlacement` (src/lib/select-placement.ts, testável isolada,
+// sem React), que agora também desconta o safe-area inferior (tela cheia).
 
 export interface AppSelectOption {
   value: string;
@@ -27,77 +37,6 @@ export interface AppSelectGroup {
 }
 
 export type AppSelectOptions = AppSelectOption[] | AppSelectGroup[];
-
-/** Altura máxima do painel (a lista rola internamente acima disso). */
-export const MAX_PANEL_HEIGHT = 320;
-/** Altura estimada de cada linha de opção / cabeçalho de grupo. */
-const OPTION_ROW_HEIGHT = 46;
-const GROUP_HEADER_HEIGHT = 30;
-const PANEL_PADDING = 12;
-
-/** Retângulo mínimo do botão necessário para posicionar o painel. */
-export interface ButtonRect {
-  top: number;
-  bottom: number;
-  left: number;
-  width: number;
-}
-
-export interface PanelPlacementInput {
-  buttonRect: ButtonRect;
-  viewportHeight: number;
-  viewportWidth: number;
-  /** Altura que o painel teria sem limite (ver estimatePanelHeight). */
-  panelHeight: number;
-  gap?: number;
-}
-
-export interface PanelPlacement {
-  direction: 'up' | 'down';
-  /** Distância do topo da viewport (position: fixed). */
-  top: number;
-  left: number;
-  width: number;
-  /** Altura efetiva do painel (limitada ao espaço disponível). */
-  maxHeight: number;
-}
-
-/**
- * Decide onde o painel abre, de forma pura (sem DOM/React).
- * - Cabe embaixo → abre para baixo, colado no botão.
- * - Não cabe embaixo mas cabe em cima → abre para cima.
- * - Não cabe em nenhum dos lados → abre para o lado com mais espaço,
- *   com a altura limitada a esse espaço (a lista rola por dentro).
- * A largura segue a do botão, limitada à viewport com 8px de margem.
- */
-export function resolvePanelPlacement(input: PanelPlacementInput): PanelPlacement {
-  const gap = input.gap ?? 6;
-  const { buttonRect, viewportHeight, viewportWidth } = input;
-  const width = Math.max(0, Math.min(buttonRect.width, viewportWidth - 16));
-  const left = Math.max(8, Math.min(buttonRect.left, viewportWidth - width - 8));
-  const spaceBelow = viewportHeight - buttonRect.bottom - gap;
-  const spaceAbove = buttonRect.top - gap;
-
-  if (input.panelHeight <= spaceBelow) {
-    return { direction: 'down', top: buttonRect.bottom + gap, left, width, maxHeight: input.panelHeight };
-  }
-  if (input.panelHeight <= spaceAbove) {
-    return { direction: 'up', top: buttonRect.top - gap - input.panelHeight, left, width, maxHeight: input.panelHeight };
-  }
-  // Não cabe inteiro em nenhum lado: usa o lado com mais espaço, com rolagem.
-  if (spaceBelow >= spaceAbove) {
-    const maxHeight = Math.max(spaceBelow, 120);
-    return { direction: 'down', top: buttonRect.bottom + gap, left, width, maxHeight };
-  }
-  const maxHeight = Math.max(spaceAbove, 120);
-  return { direction: 'up', top: buttonRect.top - gap - maxHeight, left, width, maxHeight };
-}
-
-/** Altura estimada do painel para N opções em G grupos (limitada ao máximo). */
-export function estimatePanelHeight(optionCount: number, groupCount: number): number {
-  const height = PANEL_PADDING + groupCount * GROUP_HEADER_HEIGHT + optionCount * OPTION_ROW_HEIGHT;
-  return Math.min(height, MAX_PANEL_HEIGHT);
-}
 
 function isGroupList(options: AppSelectOptions): options is AppSelectGroup[] {
   return options.length > 0 && 'options' in options[0];
@@ -148,6 +87,8 @@ export function AppSelect({
         viewportHeight: window.innerHeight,
         viewportWidth: window.innerWidth,
         panelHeight: estimatePanelHeight(optionCount, groupCount),
+        // Tela cheia: desconta a área de gestos do espaço embaixo do botão.
+        safeBottom: safeAreaBottom(),
       }),
     );
   }, [optionCount, groupCount]);
