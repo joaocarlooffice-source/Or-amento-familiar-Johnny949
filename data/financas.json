@@ -802,19 +802,6 @@
       "id": "mxgsxdtb-3dneg1o",
       "createdAt": "2026-12-10T00:11:12.814Z",
       "updatedAt": "2026-12-10T00:11:12.814Z"
-    },
-    {
-      "description": "Água",
-      "amount": 110,
-      "type": "despesa",
-      "categoryId": "mxcku32f-0wty5a7",
-      "owner": "eu",
-      "date": "2026-12-09",
-      "status": "pago",
-      "account": "conta-corrente",
-      "id": "mxgszd44-31ydtl3",
-      "createdAt": "2026-12-10T00:12:45.220Z",
-      "updatedAt": "2026-12-10T00:12:45.220Z"
     }
   ],
   "cards": [
