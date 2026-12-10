@@ -6,126 +6,140 @@
       "kind": "receita",
       "color": "#10b981",
       "icon": "Wallet",
-      "id": "mxcku32f-l4yptyn"
+      "id": "mxcknd2e-syh5k4v"
     },
     {
       "name": "Renda do Cônjuge",
       "kind": "receita",
       "color": "#059669",
       "icon": "Wallet",
-      "id": "mxcku32f-l4yahlt"
+      "id": "mxcknd2e-fqltx5m"
     },
     {
       "name": "Outras Receitas",
       "kind": "receita",
       "color": "#34d399",
       "icon": "PlusCircle",
-      "id": "mxcku32f-i7rf8pa"
+      "id": "mxcknd2e-arpqch6"
     },
     {
       "name": "Aluguel",
       "kind": "fixa",
       "color": "#6366f1",
       "icon": "Home",
-      "id": "mxcku32f-2xm1n30"
+      "id": "mxcknd2e-dpctw4c"
     },
     {
       "name": "Água",
       "kind": "fixa",
       "color": "#0ea5e9",
       "icon": "Droplets",
-      "id": "mxcku32f-0wty5a7"
+      "id": "mxcknd2e-9raenvq"
     },
     {
       "name": "Energia",
       "kind": "fixa",
       "color": "#f59e0b",
       "icon": "Zap",
-      "id": "mxcku32f-m2d7nac"
+      "id": "mxcknd2e-ohbx3yk"
+    },
+    {
+      "name": "Telefone",
+      "kind": "fixa",
+      "color": "#8b5cf6",
+      "icon": "Phone",
+      "id": "mxcknd2e-9up66i3"
     },
     {
       "name": "Internet",
       "kind": "fixa",
       "color": "#06b6d4",
       "icon": "Wifi",
-      "id": "mxcku32f-obolwub"
+      "id": "mxcknd2e-2b1ldwa"
+    },
+    {
+      "name": "Transporte",
+      "kind": "fixa",
+      "color": "#f97316",
+      "icon": "Car",
+      "id": "mxcknd2e-98io3aq"
     },
     {
       "name": "Combustível",
       "kind": "fixa",
       "color": "#ef4444",
       "icon": "Fuel",
-      "id": "mxcku32f-lveyu24"
+      "id": "mxcknd2e-73sd81g"
     },
     {
       "name": "Seguro",
       "kind": "fixa",
       "color": "#64748b",
       "icon": "ShieldCheck",
-      "id": "mxcku32f-1chnjxb"
+      "id": "mxcknd2e-7l703to"
     },
     {
       "name": "IPVA / Licenciamento",
       "kind": "fixa",
       "color": "#64748b",
       "icon": "FileText",
-      "id": "mxcku32f-4qxr8ib"
+      "id": "mxcknd2e-o8h8nyo"
     },
     {
       "name": "Educação",
       "kind": "fixa",
       "color": "#a855f7",
       "icon": "GraduationCap",
-      "id": "mxcku32f-hp4qxgx"
+      "id": "mxcknd2e-m1oivaf"
     },
     {
       "name": "Outros Fixos",
       "kind": "fixa",
       "color": "#94a3b8",
       "icon": "MoreHorizontal",
-      "id": "mxcku32f-j53fsm4"
+      "id": "mxcknd2e-zyu8thz"
     },
     {
       "name": "Cartão de Crédito",
       "kind": "cartao",
       "color": "#ec4899",
       "icon": "CreditCard",
-      "id": "mxcku32f-yly2v36"
+      "id": "mxcknd2e-s6i3djn"
     },
     {
       "name": "Financiamento / Parcelas",
       "kind": "eventual",
       "color": "#f43f5e",
       "icon": "Landmark",
-      "id": "mxcku32f-0fpd2l3"
+      "id": "mxcknd2e-c1hwbja"
     },
     {
       "name": "Viagem",
       "kind": "eventual",
       "color": "#14b8a6",
       "icon": "Plane",
-      "id": "mxcku32f-xxc9yps"
+      "id": "mxcknd2e-b1hyfod"
     },
     {
       "name": "Impostos (IR / IPTU)",
       "kind": "eventual",
       "color": "#eab308",
       "icon": "Receipt",
-      "id": "mxcku32f-br3dj4f"
+      "id": "mxcknd2e-zm3ni6u"
     },
     {
       "name": "Imprevistos",
       "kind": "eventual",
       "color": "#f97316",
       "icon": "AlertTriangle",
-      "id": "mxcku32f-vk4ur8p"
+      "id": "mxcknd2e-ogpr73i"
     },
     {
       "name": "Outros Eventuais",
       "kind": "eventual",
       "color": "#94a3b8",
       "icon": "Sparkles",
-      "id": "mxcku32f-w06ylos"
+      "id": "mxcknd2e-31vlqfx"
     },
     {
       "color": "#10b981",
@@ -272,140 +286,126 @@
       "kind": "receita",
       "color": "#10b981",
       "icon": "Wallet",
-      "id": "mxcknd2e-syh5k4v"
+      "id": "mxcku32f-l4yptyn"
     },
     {
       "name": "Renda do Cônjuge",
       "kind": "receita",
       "color": "#059669",
       "icon": "Wallet",
-      "id": "mxcknd2e-fqltx5m"
+      "id": "mxcku32f-l4yahlt"
     },
     {
       "name": "Outras Receitas",
       "kind": "receita",
       "color": "#34d399",
       "icon": "PlusCircle",
-      "id": "mxcknd2e-arpqch6"
+      "id": "mxcku32f-i7rf8pa"
     },
     {
       "name": "Aluguel",
       "kind": "fixa",
       "color": "#6366f1",
       "icon": "Home",
-      "id": "mxcknd2e-dpctw4c"
+      "id": "mxcku32f-2xm1n30"
     },
     {
       "name": "Água",
       "kind": "fixa",
       "color": "#0ea5e9",
       "icon": "Droplets",
-      "id": "mxcknd2e-9raenvq"
+      "id": "mxcku32f-0wty5a7"
     },
     {
       "name": "Energia",
       "kind": "fixa",
       "color": "#f59e0b",
       "icon": "Zap",
-      "id": "mxcknd2e-ohbx3yk"
-    },
-    {
-      "name": "Telefone",
-      "kind": "fixa",
-      "color": "#8b5cf6",
-      "icon": "Phone",
-      "id": "mxcknd2e-9up66i3"
+      "id": "mxcku32f-m2d7nac"
     },
     {
       "name": "Internet",
       "kind": "fixa",
       "color": "#06b6d4",
       "icon": "Wifi",
-      "id": "mxcknd2e-2b1ldwa"
-    },
-    {
-      "name": "Transporte",
-      "kind": "fixa",
-      "color": "#f97316",
-      "icon": "Car",
-      "id": "mxcknd2e-98io3aq"
+      "id": "mxcku32f-obolwub"
     },
     {
       "name": "Combustível",
       "kind": "fixa",
       "color": "#ef4444",
       "icon": "Fuel",
-      "id": "mxcknd2e-73sd81g"
+      "id": "mxcku32f-lveyu24"
     },
     {
       "name": "Seguro",
       "kind": "fixa",
       "color": "#64748b",
       "icon": "ShieldCheck",
-      "id": "mxcknd2e-7l703to"
+      "id": "mxcku32f-1chnjxb"
     },
     {
       "name": "IPVA / Licenciamento",
       "kind": "fixa",
       "color": "#64748b",
       "icon": "FileText",
-      "id": "mxcknd2e-o8h8nyo"
+      "id": "mxcku32f-4qxr8ib"
     },
     {
       "name": "Educação",
       "kind": "fixa",
       "color": "#a855f7",
       "icon": "GraduationCap",
-      "id": "mxcknd2e-m1oivaf"
+      "id": "mxcku32f-hp4qxgx"
     },
     {
       "name": "Outros Fixos",
       "kind": "fixa",
       "color": "#94a3b8",
       "icon": "MoreHorizontal",
-      "id": "mxcknd2e-zyu8thz"
+      "id": "mxcku32f-j53fsm4"
     },
     {
       "name": "Cartão de Crédito",
       "kind": "cartao",
       "color": "#ec4899",
       "icon": "CreditCard",
-      "id": "mxcknd2e-s6i3djn"
+      "id": "mxcku32f-yly2v36"
     },
     {
       "name": "Financiamento / Parcelas",
       "kind": "eventual",
       "color": "#f43f5e",
       "icon": "Landmark",
-      "id": "mxcknd2e-c1hwbja"
+      "id": "mxcku32f-0fpd2l3"
     },
     {
       "name": "Viagem",
       "kind": "eventual",
       "color": "#14b8a6",
       "icon": "Plane",
-      "id": "mxcknd2e-b1hyfod"
+      "id": "mxcku32f-xxc9yps"
     },
     {
       "name": "Impostos (IR / IPTU)",
       "kind": "eventual",
       "color": "#eab308",
       "icon": "Receipt",
-      "id": "mxcknd2e-zm3ni6u"
+      "id": "mxcku32f-br3dj4f"
     },
     {
       "name": "Imprevistos",
       "kind": "eventual",
       "color": "#f97316",
       "icon": "AlertTriangle",
-      "id": "mxcknd2e-ogpr73i"
+      "id": "mxcku32f-vk4ur8p"
     },
     {
       "name": "Outros Eventuais",
       "kind": "eventual",
       "color": "#94a3b8",
       "icon": "Sparkles",
-      "id": "mxcknd2e-31vlqfx"
+      "id": "mxcku32f-w06ylos"
     }
   ],
   "transactions": [
@@ -1463,11 +1463,11 @@
       "amount": 0
     }
   ],
-  "householdName": "Nossa Família",
+  "householdName": "Família Prado",
   "memberNames": {
-    "eu": "Eu",
-    "conjuge": "Cônjuge"
+    "eu": "João",
+    "conjuge": "Bia"
   },
   "openingBalance": 0,
-  "createdAt": "2026-12-07T01:13:37.285Z"
+  "createdAt": "2026-12-07T01:08:23.653Z"
 }
