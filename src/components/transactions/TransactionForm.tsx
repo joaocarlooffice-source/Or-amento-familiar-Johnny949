@@ -287,13 +287,15 @@ export function TransactionForm({
   const [calcEnabled] = useState(loadCalculatorEnabled);
   const [calcField, setCalcField] = useState<'amount' | 'charges' | 'discount' | null>(null);
 
-  /** Categorias filtradas pelo tipo: receita → só receitas; despesa → fixa/cartão/eventual. */
+  /** Categorias filtradas pelo tipo: receita → só receitas; despesa → fixa/cartão/eventual.
+      Arquivadas somem dos seletores (exceto a do lançamento em edição, para não trocar a
+      categoria dele sem querer ao salvar). */
   const visibleCategories = useMemo(
     () =>
       type === 'receita'
-        ? state.categories.filter((c) => c.kind === 'receita')
-        : state.categories.filter((c) => c.kind !== 'receita'),
-    [state.categories, type],
+        ? state.categories.filter((c) => c.kind === 'receita' && (!c.archived || c.id === categoryId))
+        : state.categories.filter((c) => c.kind !== 'receita' && (!c.archived || c.id === categoryId)),
+    [state.categories, type, categoryId],
   );
 
   const effectiveCategoryId = visibleCategories.some((c) => c.id === categoryId)
@@ -310,8 +312,8 @@ export function TransactionForm({
     if (next === 'transferencia') return;
     const nextList =
       next === 'receita'
-        ? state.categories.filter((c) => c.kind === 'receita')
-        : state.categories.filter((c) => c.kind !== 'receita');
+        ? state.categories.filter((c) => c.kind === 'receita' && !c.archived)
+        : state.categories.filter((c) => c.kind !== 'receita' && !c.archived);
     if (!nextList.some((c) => c.id === categoryId)) {
       setCategoryId(nextList[0]?.id ?? '');
     }

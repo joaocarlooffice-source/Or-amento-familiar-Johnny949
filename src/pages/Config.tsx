@@ -98,7 +98,7 @@ function SectionTitle({ icon: Icon, title, description }: { icon: typeof Users; 
 }
 
 export function Config() {
-  const { state, dispatch, toast, themeMode, setThemeMode, accent, setAccent } = useApp();
+  const { state, dispatch, toast, themeMode, setThemeMode, accent, setAccent, setPage } = useApp();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const shareFileInputRef = useRef<HTMLInputElement>(null);
   const [sharePreview, setSharePreview] = useState<ParsedShare | null>(null);
@@ -576,6 +576,11 @@ export function Config() {
           title="Categorias"
           description="Renomeie, exclua ou ajuste o teto mensal de cada categoria. O teto mensal é o valor planejado para a categoria em cada mês."
         />
+        <div className="flex justify-end">
+          <button type="button" onClick={() => setPage('categorias')} className={btnOutline}>
+            <Tags className="h-4 w-4" /> Gerenciar categorias
+          </button>
+        </div>
         {KIND_ORDER.map((kind) => {
           const cats = state.categories.filter((c) => c.kind === kind);
           if (cats.length === 0) return null;

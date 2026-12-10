@@ -25,6 +25,8 @@ import {
   Table,
   Tags,
   Target,
+  TrendingDown,
+  TrendingUp,
   Wallet,
   X,
 } from 'lucide-react';
@@ -43,21 +45,27 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { key: 'grade', label: 'Projeção Anual', icon: Table },
+  { key: 'receitas', label: 'Receitas', icon: TrendingUp },
+  { key: 'despesas', label: 'Despesas', icon: TrendingDown },
   { key: 'lancamentos', label: 'Lançamentos', icon: ArrowLeftRight },
+  { key: 'contas', label: 'Contas', icon: Landmark },
   { key: 'cartoes', label: 'Cartões', icon: CreditCard },
+  { key: 'graficos', label: 'Gráficos', icon: BarChart3 },
+  { key: 'grade', label: 'Projeção Anual', icon: Table },
+  { key: 'calendario', label: 'Calendário', icon: CalendarDays },
+  { key: 'categorias', label: 'Categorias', icon: Tags },
   { key: 'metas', label: 'Metas', icon: Target },
   { key: 'config', label: 'Configurações', icon: Settings },
 ];
 
 // ── Drawer lateral (mobile) ───────────────────────────────────────────────
-// Substitui a antiga bottom nav. Só entram páginas que existem — nada de
-// botão que não faz nada. "Ferramentas" fica de fora: não há página.
-// "Contas" NÃO tem página própria de contas bancárias: abre a Projeção
-// Anual (grade), onde ficam as contas planejadas do mês. "Ajuda" e "Sobre"
-// abrem o modal "Sobre". Sem perfil do usuário no topo do drawer (sem
-// foto, nome ou e-mail): decisão explícita do usuário — só o cabeçalho
-// do app (ícone + nome + nome da casa).
+// Cada item vai para um lugar PRÓPRIO: nada de dois itens caindo na mesma
+// página (decisão do usuário em 2026-12-10 — antes Contas, Gráficos,
+// Categorias e Calendário caíam na grade ou no Dashboard e confundiam).
+// "Relatórios" abre a página Gráficos (não há página separada de
+// relatórios; a seção de relatórios vive dentro de Gráficos).
+// Sem perfil do usuário no topo do drawer (sem foto, nome ou e-mail):
+// decisão explícita do usuário — só o cabeçalho do app.
 
 interface DrawerEntry {
   label: string;
@@ -75,8 +83,10 @@ const DRAWER_SECTIONS: DrawerSection[] = [
   {
     entries: [
       { label: 'Resumo', icon: LayoutDashboard, page: 'dashboard' },
-      { label: 'Contas', icon: Landmark, page: 'grade' },
+      { label: 'Receitas', icon: TrendingUp, page: 'receitas' },
+      { label: 'Despesas', icon: TrendingDown, page: 'despesas' },
       { label: 'Transações', icon: ArrowLeftRight, page: 'lancamentos' },
+      { label: 'Contas', icon: Landmark, page: 'contas' },
       { label: 'Cartões de crédito', icon: CreditCard, page: 'cartoes' },
     ],
   },
@@ -90,10 +100,10 @@ const DRAWER_SECTIONS: DrawerSection[] = [
   {
     title: 'Analisar',
     entries: [
-      { label: 'Relatórios', icon: FileText, page: 'grade' },
-      { label: 'Gráficos', icon: BarChart3, page: 'dashboard' },
-      { label: 'Categorias', icon: Tags, page: 'config' },
-      { label: 'Calendário', icon: CalendarDays, page: 'grade' },
+      { label: 'Relatórios', icon: FileText, page: 'graficos' },
+      { label: 'Gráficos', icon: BarChart3, page: 'graficos' },
+      { label: 'Categorias', icon: Tags, page: 'categorias' },
+      { label: 'Calendário', icon: CalendarDays, page: 'calendario' },
     ],
   },
   {

@@ -1,5 +1,5 @@
-import type { AppState, Transaction } from '../types';
-import { txMonth } from './format';
+import type { AppState, Transaction } from '../types/index.js';
+import { txMonth } from './format.js';
 
 export interface MonthSummary {
   year: number;

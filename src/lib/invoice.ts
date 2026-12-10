@@ -39,6 +39,24 @@ export function monthStartISO(year: number, month: number): string {
 }
 
 /**
+ * Mês de VENCIMENTO da fatura a que uma despesa no cartão pertence.
+ * Regra: compra até o dia de fechamento cai na fatura que vence no
+ * mesmo mês; depois do fechamento, cai na fatura do mês seguinte.
+ * (A fatura exibida em Cartões/Dashboard usa o mês de competência da
+ * despesa; aqui o critério é o vencimento, usado pelo agrupamento
+ * por fatura nas Despesas.)
+ */
+export function invoiceDueMonth(
+  tx: { date: string },
+  card: { closingDay: number; dueDay: number },
+): { year: number; month: number; dueDay: number } {
+  const [y, m, d] = tx.date.split('-').map(Number);
+  if (d <= card.closingDay) return { year: y, month: m, dueDay: card.dueDay };
+  if (m === 12) return { year: y + 1, month: 1, dueDay: card.dueDay };
+  return { year: y, month: m + 1, dueDay: card.dueDay };
+}
+
+/**
  * Total da fatura de um mês: soma só despesas com cartão naquele mês,
  * ignorando lançamentos marcados como ignorados. Sem `cardId`, soma
  * todos os cartões. Transferências nunca são despesa e ficam de fora.

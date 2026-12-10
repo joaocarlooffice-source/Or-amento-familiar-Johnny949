@@ -8,15 +8,25 @@ import { TransactionForm } from './components/transactions/TransactionForm';
 import { GitHubSetupForm } from './components/GitHubSetupForm';
 import { GitHubConflictModal } from './components/GitHubConflictModal';
 import { Dashboard } from './pages/Dashboard';
+import { Receitas } from './pages/Receitas';
+import { Despesas } from './pages/Despesas';
 import { Grade } from './pages/Grade';
 import { Lancamentos } from './pages/Lancamentos';
 import { Cartoes } from './pages/Cartoes';
 import { Metas } from './pages/Metas';
+import { Graficos } from './pages/Graficos';
+import { Contas } from './pages/Contas';
+import { Categorias } from './pages/Categorias';
+import { Calendario } from './pages/Calendario';
 import { Config } from './pages/Config';
 
 function CurrentPage() {
   const { page } = useApp();
   switch (page) {
+    case 'receitas':
+      return <Receitas />;
+    case 'despesas':
+      return <Despesas />;
     case 'grade':
       return <Grade />;
     case 'lancamentos':
@@ -25,6 +35,14 @@ function CurrentPage() {
       return <Cartoes />;
     case 'metas':
       return <Metas />;
+    case 'graficos':
+      return <Graficos />;
+    case 'contas':
+      return <Contas />;
+    case 'categorias':
+      return <Categorias />;
+    case 'calendario':
+      return <Calendario />;
     case 'config':
       return <Config />;
     case 'dashboard':

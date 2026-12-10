@@ -1,15 +1,18 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowDownRight,
   ArrowLeftRight,
   ArrowUpRight,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   CreditCard,
   Landmark,
   Pencil,
   PiggyBank,
   Receipt,
+  Settings2,
   Target,
   Trash2,
   TrendingDown,
@@ -18,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  Area,
   Bar,
   CartesianGrid,
   Cell,
@@ -42,12 +46,14 @@ import {
   totalReserva,
   yearSummaries,
 } from '../lib/calc';
+import { cardDetail, DETAIL_PAGE, type DetailKind } from '../lib/dashboard-detail';
 import { categoryIcon } from '../lib/icons';
 import { endpointLabel } from '../lib/invoice';
 import { MONTHS_SHORT } from '../types';
 import type { Transaction, TxStatus } from '../types';
 import { Money } from '../components/ui/Money';
 import { Card } from '../components/ui/Card';
+import { Modal } from '../components/ui/Modal';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ProgressBar } from '../components/ui/ProgressBar';
 import { MonthNav } from '../components/layout/MonthNav';
@@ -70,12 +76,102 @@ const STATUS_STYLE: Record<TxStatus, string> = {
   atrasado: 'bg-rose-100 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300',
 };
 
+// ── Personalização do Resumo (só local, em localStorage) ──────────────────
+// Quais cartões do resumo aparecem e em que ordem ficam Receitas, Despesas
+// e Saldo do mês. O cartão de Saldo atual pode ser ocultado, mas não muda
+// de lugar (ele carrega o Saldo previsto junto).
+type ResumoCellKey = 'receitas' | 'despesas' | 'saldo-mes';
+type ResumoKey = 'saldo-atual' | ResumoCellKey;
+
+interface ResumoConfig {
+  hidden: ResumoKey[];
+  order: ResumoCellKey[];
+}
+
+const RESUMO_CONFIG_KEY = 'orcamento-familiar:resumo-config-v1';
+const DEFAULT_RESUMO_CONFIG: ResumoConfig = { hidden: [], order: ['receitas', 'despesas', 'saldo-mes'] };
+const RESUMO_LABEL: Record<ResumoKey, string> = {
+  'saldo-atual': 'Saldo atual',
+  receitas: 'Receitas',
+  despesas: 'Despesas',
+  'saldo-mes': 'Saldo do mês',
+};
+
+function loadResumoConfig(): ResumoConfig {
+  try {
+    const raw = localStorage.getItem(RESUMO_CONFIG_KEY);
+    if (!raw) return DEFAULT_RESUMO_CONFIG;
+    const parsed = JSON.parse(raw) as Partial<ResumoConfig>;
+    const order = (parsed.order ?? []).filter(
+      (k): k is ResumoCellKey => k === 'receitas' || k === 'despesas' || k === 'saldo-mes',
+    );
+    const hidden = (parsed.hidden ?? []).filter(
+      (k): k is ResumoKey =>
+        k === 'saldo-atual' || k === 'receitas' || k === 'despesas' || k === 'saldo-mes',
+    );
+    return {
+      hidden,
+      order: [...order, ...DEFAULT_RESUMO_CONFIG.order.filter((k) => !order.includes(k))],
+    };
+  } catch {
+    return DEFAULT_RESUMO_CONFIG;
+  }
+}
+
+/** Linha de lançamento dentro do modal de detalhamento (só leitura). */
+function DetailTxRow({ tx, sign }: { tx: Transaction; sign: 1 | -1 }) {
+  const { state } = useApp();
+  const cat = state.categories.find((c) => c.id === tx.categoryId);
+  const card = tx.cardId ? state.cards.find((c) => c.id === tx.cardId) : undefined;
+  const Icon = categoryIcon(cat?.icon ?? 'Tag');
+  return (
+    <li className="flex items-center gap-3 py-2.5">
+      <span
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+        style={{ backgroundColor: `${cat?.color ?? '#94a3b8'}22`, color: cat?.color ?? '#94a3b8' }}
+      >
+        <Icon className="h-4 w-4" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium text-slate-900 dark:text-white">{tx.description}</p>
+        <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+          {cat?.name ?? 'Sem categoria'} · {formatDateBR(tx.date)} · {OWNER_LABEL[tx.owner] ?? tx.owner}
+          {card ? ` · ${card.name}` : ''}
+          {tx.recurring?.installmentNumber && tx.recurring?.installmentsTotal
+            ? ` · Parcela ${tx.recurring.installmentNumber} de ${tx.recurring.installmentsTotal}`
+            : ''}
+        </p>
+      </div>
+      <span
+        className={`shrink-0 text-sm font-bold tabular-nums ${
+          sign > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+        }`}
+      >
+        <Money value={sign * tx.amount} />
+      </span>
+    </li>
+  );
+}
+
 export function Dashboard() {
   const { state, dispatch, toast, setQuickOpen, setEditingTx, setPage } = useApp();
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
+  const [detailKind, setDetailKind] = useState<DetailKind | 'previsto' | null>(null);
+  const [chartType, setChartType] = useState<'barra' | 'linha' | 'area'>('barra');
+  const [resumoConfig, setResumoConfig] = useState<ResumoConfig>(loadResumoConfig);
+  const [customizingResumo, setCustomizingResumo] = useState(false);
+
+  // Personalização do resumo: persiste só neste aparelho.
+  useEffect(() => {
+    try {
+      localStorage.setItem(RESUMO_CONFIG_KEY, JSON.stringify(resumoConfig));
+    } catch {
+      // armazenamento indisponível — segue sem salvar
+    }
+  }, [resumoConfig]);
 
   const summary = useMemo(() => summarizeMonth(state, year, month), [state, year, month]);
   const acumulado = useMemo(() => accumulatedBalance(state, year, month), [state, year, month]);
@@ -97,6 +193,108 @@ export function Dashboard() {
     }));
   }, [state, year]);
 
+  // Detalhamento do cartão aberto ("Ver origem") — listas e totais vêm de
+  // cardDetail (lib/dashboard-detail.ts); a soma bate com o cartão.
+  const detail = useMemo(
+    () => (detailKind && detailKind !== 'previsto' ? cardDetail(state, year, month, detailKind) : null),
+    [state, year, month, detailKind],
+  );
+
+  // Resumo: cartões visíveis e ordem das 3 células pequenas.
+  const resumoHidden = (key: ResumoKey) => resumoConfig.hidden.includes(key);
+  const visibleResumoCells = resumoConfig.order.filter((k) => !resumoConfig.hidden.includes(k));
+  const resumoAllHidden = resumoHidden('saldo-atual') && visibleResumoCells.length === 0;
+  const toggleResumoHidden = (key: ResumoKey) =>
+    setResumoConfig((cur) => ({
+      ...cur,
+      hidden: cur.hidden.includes(key)
+        ? cur.hidden.filter((k) => k !== key)
+        : [...cur.hidden, key],
+    }));
+  const moveResumoCell = (key: ResumoCellKey, dir: -1 | 1) =>
+    setResumoConfig((cur) => {
+      const idx = cur.order.indexOf(key);
+      const next = idx + dir;
+      if (idx < 0 || next < 0 || next >= cur.order.length) return cur;
+      const order = [...cur.order];
+      [order[idx], order[next]] = [order[next], order[idx]];
+      return { ...cur, order };
+    });
+
+  // Uma célula pequena do resumo (botão que abre o detalhamento).
+  const resumoCell = (key: ResumoCellKey) => {
+    const baseCls =
+      'rounded-2xl px-3 py-1 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:text-left';
+    if (key === 'receitas') {
+      return (
+        <button
+          key={key}
+          type="button"
+          onClick={() => setDetailKind('receitas')}
+          aria-label="Ver origem das receitas"
+          className={baseCls}
+        >
+          <span className="flex items-center justify-center gap-1 text-xs font-medium text-slate-500 sm:justify-start dark:text-zinc-400">
+            <TrendingUp className="h-3.5 w-3.5 text-emerald-500" /> Receitas
+          </span>
+          <span className="mt-0.5 block truncate text-base font-bold text-emerald-600 tabular-nums sm:text-lg dark:text-emerald-400">
+            <Money value={summary.receitas} />
+          </span>
+          <span className="block truncate text-[11px] text-slate-400">
+            {receitasCount} {receitasCount === 1 ? 'lançamento' : 'lançamentos'}
+          </span>
+          <span className="mt-0.5 block text-[11px] font-semibold text-accent">Ver origem ›</span>
+        </button>
+      );
+    }
+    if (key === 'despesas') {
+      return (
+        <button
+          key={key}
+          type="button"
+          onClick={() => setDetailKind('despesas')}
+          aria-label="Ver origem das despesas"
+          className={baseCls}
+        >
+          <span className="flex items-center justify-center gap-1 text-xs font-medium text-slate-500 sm:justify-start dark:text-zinc-400">
+            <TrendingDown className="h-3.5 w-3.5 text-rose-500" /> Despesas
+          </span>
+          <span className="mt-0.5 block truncate text-base font-bold text-rose-600 tabular-nums sm:text-lg dark:text-rose-400">
+            <Money value={summary.despesas} />
+          </span>
+          <span className="block truncate text-[11px] text-slate-400">
+            {summary.receitas > 0 ? `${Math.round(compromisso * 100)}% da renda` : 'Sem receitas no mês'}
+          </span>
+          <span className="mt-0.5 block text-[11px] font-semibold text-accent">Ver origem ›</span>
+        </button>
+      );
+    }
+    return (
+      <button
+        key={key}
+        type="button"
+        onClick={() => setDetailKind('saldo-mes')}
+        aria-label="Ver origem do saldo do mês"
+        className={baseCls}
+      >
+        <span className="flex items-center justify-center gap-1 text-xs font-medium text-slate-500 sm:justify-start dark:text-zinc-400">
+          <Landmark className="h-3.5 w-3.5 text-slate-400" /> Saldo do mês
+        </span>
+        <span
+          className={`mt-0.5 block truncate text-base font-bold tabular-nums sm:text-lg ${
+            summary.saldoMes >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+          }`}
+        >
+          <Money value={summary.saldoMes} />
+        </span>
+        <span className="block truncate text-[11px] text-slate-400">
+          {summary.saldoMes >= 0 ? 'Sobrou no mês' : 'Gastou mais do que entrou'}
+        </span>
+        <span className="mt-0.5 block text-[11px] font-semibold text-accent">Ver origem ›</span>
+      </button>
+    );
+  };
+
   const compromisso = summary.receitas > 0 ? summary.despesas / summary.receitas : 0;
   const compromissoTone = compromisso < 0.7 ? 'green' : compromisso < 0.9 ? 'amber' : 'red';
   const totalGastoMes = byCategory.reduce((s, c) => s + c.total, 0);
@@ -107,7 +305,8 @@ export function Dashboard() {
   // ── Saldo previsto no fim do mês ────────────────────────────────────────
   // Saldo acumulado até o mês anterior + receitas e despesas PLANEJADAS
   // deste mês (valores da grade ou teto mensal da categoria). Sem nada
-  // planejado, não há previsão — mostra-se só o saldo atual.
+  // planejado, não há previsão — mostra-se só o saldo atual. As partes
+  // da conta ficam guardadas para o detalhamento ("Ver composição").
   const previsto = useMemo(() => {
     const plannedFor = (kind: 'receita' | 'despesa') =>
       state.categories
@@ -119,7 +318,14 @@ export function Dashboard() {
     const prevYear = month === 1 ? year - 1 : year;
     const prevMonth = month === 1 ? 12 : month - 1;
     const acumuladoAnterior = accumulatedBalance(state, prevYear, prevMonth);
-    return acumuladoAnterior + plannedReceitas - plannedDespesas;
+    return {
+      total: acumuladoAnterior + plannedReceitas - plannedDespesas,
+      acumuladoAnterior,
+      plannedReceitas,
+      plannedDespesas,
+      prevYear,
+      prevMonth,
+    };
   }, [state, year, month]);
 
   // ── Contas e cartões (fatura do mês por cartão) ─────────────────────────
@@ -185,79 +391,143 @@ export function Dashboard() {
       {/* ── Saldo em destaque ───────────────────────────────────
           Saldo atual em destaque no topo + saldo previsto e o resumo
           mensal (receitas / despesas / saldo do mês) limpo. */}
+      {resumoAllHidden ? (
+        <Card className="p-4 sm:p-5">
+          <EmptyState
+            icon={Wallet}
+            title="Resumo oculto"
+            description="Você ocultou todos os cartões do resumo. Reative-os na personalização."
+            actionLabel="Mostrar resumo"
+            onAction={() => setResumoConfig(DEFAULT_RESUMO_CONFIG)}
+          />
+        </Card>
+      ) : (
       <section className="overflow-hidden rounded-3xl border border-slate-200/80 border-t-[3px] border-t-accent bg-white shadow-[0_1px_3px_rgba(15,23,42,0.06),0_8px_24px_-8px_rgba(15,23,42,0.10)] dark:border-zinc-800 dark:border-t-accent dark:bg-[#18181B]">
+        {!resumoHidden('saldo-atual') && (
         <div className="bg-accent-softer px-5 pt-5 pb-4 sm:px-6">
           <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-accent-deep">
+            <button
+              type="button"
+              onClick={() => setDetailKind('saldo-atual')}
+              aria-label="Ver origem do saldo atual"
+              className="min-w-0 rounded-2xl text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-accent-deep">
                 <Wallet className="h-3.5 w-3.5" /> Saldo atual
-              </p>
-              <p className="mt-1 text-3xl font-extrabold tracking-tight text-slate-900 tabular-nums sm:text-4xl dark:text-white">
+              </span>
+              <span className="mt-1 block text-3xl font-extrabold tracking-tight text-slate-900 tabular-nums sm:text-4xl dark:text-white">
                 <Money value={acumulado} />
-              </p>
-              <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
+              </span>
+              <span className="mt-1 block text-xs text-slate-500 dark:text-zinc-400">
                 {acumulado >= 0 ? 'Saldo acumulado desde o início' : 'Saldo acumulado negativo — atenção ao mês'}
-              </p>
-            </div>
-            <div className="shrink-0 rounded-2xl bg-white/70 px-3 py-2 text-right shadow-sm dark:bg-zinc-900/60">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">
-                Saldo previsto
-              </p>
-              {previsto === null ? (
+              </span>
+              <span className="mt-1.5 block text-xs font-semibold text-accent">Ver origem ›</span>
+            </button>
+            {previsto === null ? (
+              <div className="shrink-0 rounded-2xl bg-white/70 px-3 py-2 text-right shadow-sm dark:bg-zinc-900/60">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">
+                  Saldo previsto
+                </p>
                 <p className="mt-0.5 max-w-[10rem] text-xs leading-snug text-slate-500 dark:text-zinc-400">
                   Planeje valores na grade para ver a previsão do fim do mês.
                 </p>
-              ) : (
-                <>
-                  <p className="text-base font-bold text-slate-900 tabular-nums dark:text-white">
-                    <Money value={previsto} />
-                  </p>
-                  <p className="text-[11px] text-slate-500 dark:text-zinc-400">no fim do mês</p>
-                </>
-              )}
-            </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setDetailKind('previsto')}
+                aria-label="Ver composição do saldo previsto"
+                className="shrink-0 rounded-2xl bg-white/70 px-3 py-2 text-right shadow-sm transition hover:shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:bg-zinc-900/60"
+              >
+                <span className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400">
+                  Saldo previsto
+                </span>
+                <span className="block text-base font-bold text-slate-900 tabular-nums dark:text-white">
+                  <Money value={previsto.total} />
+                </span>
+                <span className="block text-[11px] text-slate-500 dark:text-zinc-400">no fim do mês</span>
+                <span className="mt-0.5 block text-[11px] font-semibold text-accent">Ver composição ›</span>
+              </button>
+            )}
           </div>
         </div>
-        <div className="grid grid-cols-3 divide-x divide-slate-100 px-2 py-3 dark:divide-zinc-800">
-          <div className="px-3 text-center sm:text-left">
-            <p className="flex items-center justify-center gap-1 text-xs font-medium text-slate-500 sm:justify-start dark:text-zinc-400">
-              <TrendingUp className="h-3.5 w-3.5 text-emerald-500" /> Receitas
-            </p>
-            <p className="mt-0.5 truncate text-base font-bold text-emerald-600 tabular-nums sm:text-lg dark:text-emerald-400">
-              <Money value={summary.receitas} />
-            </p>
-            <p className="truncate text-[11px] text-slate-400">
-              {receitasCount} {receitasCount === 1 ? 'lançamento' : 'lançamentos'}
-            </p>
+        )}
+        {visibleResumoCells.length > 0 && (
+          <div
+            className="grid divide-x divide-slate-100 px-2 py-3 dark:divide-zinc-800"
+            style={{ gridTemplateColumns: `repeat(${visibleResumoCells.length}, minmax(0, 1fr))` }}
+          >
+            {visibleResumoCells.map((key) => resumoCell(key))}
           </div>
-          <div className="px-3 text-center sm:text-left">
-            <p className="flex items-center justify-center gap-1 text-xs font-medium text-slate-500 sm:justify-start dark:text-zinc-400">
-              <TrendingDown className="h-3.5 w-3.5 text-rose-500" /> Despesas
-            </p>
-            <p className="mt-0.5 truncate text-base font-bold text-rose-600 tabular-nums sm:text-lg dark:text-rose-400">
-              <Money value={summary.despesas} />
-            </p>
-            <p className="truncate text-[11px] text-slate-400">
-              {summary.receitas > 0 ? `${Math.round(compromisso * 100)}% da renda` : 'Sem receitas no mês'}
-            </p>
-          </div>
-          <div className="px-3 text-center sm:text-left">
-            <p className="flex items-center justify-center gap-1 text-xs font-medium text-slate-500 sm:justify-start dark:text-zinc-400">
-              <Landmark className="h-3.5 w-3.5 text-slate-400" /> Saldo do mês
-            </p>
-            <p
-              className={`mt-0.5 truncate text-base font-bold tabular-nums sm:text-lg ${
-                summary.saldoMes >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
-              }`}
-            >
-              <Money value={summary.saldoMes} />
-            </p>
-            <p className="truncate text-[11px] text-slate-400">
-              {summary.saldoMes >= 0 ? 'Sobrou no mês' : 'Gastou mais do que entrou'}
-            </p>
-          </div>
-        </div>
+        )}
       </section>
+      )}
+
+      {/* ── Personalizar resumo ─────────────────────────────────── */}
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={() => setCustomizingResumo((v) => !v)}
+          aria-expanded={customizingResumo}
+          className="flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-semibold text-slate-400 transition hover:text-slate-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:text-zinc-500 dark:hover:text-zinc-300"
+        >
+          <Settings2 className="h-3.5 w-3.5" /> Personalizar resumo
+        </button>
+      </div>
+      {customizingResumo && (
+        <Card className="p-4 sm:p-5">
+          <h3 className="font-semibold text-slate-900 dark:text-white">Personalizar resumo</h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Escolha quais cartões aparecem e em que ordem. Vale só neste aparelho.
+          </p>
+          <ul className="mt-3 space-y-2">
+            {(['saldo-atual', ...resumoConfig.order] as ResumoKey[]).map((key) => (
+              <li key={key} className="flex items-center justify-between gap-2">
+                <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700 dark:text-zinc-200">
+                  <input
+                    type="checkbox"
+                    checked={!resumoConfig.hidden.includes(key)}
+                    onChange={() => toggleResumoHidden(key)}
+                    className="h-4 w-4 accent-[var(--accent)]"
+                  />
+                  {RESUMO_LABEL[key]}
+                </label>
+                {key !== 'saldo-atual' && (
+                  <span className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => moveResumoCell(key, -1)}
+                      disabled={resumoConfig.order.indexOf(key) === 0}
+                      aria-label={`Mover ${RESUMO_LABEL[key]} para cima`}
+                      className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-30 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                    >
+                      <ChevronUp className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => moveResumoCell(key, 1)}
+                      disabled={resumoConfig.order.indexOf(key) === resumoConfig.order.length - 1}
+                      aria-label={`Mover ${RESUMO_LABEL[key]} para baixo`}
+                      className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-30 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                    >
+                      <ChevronDown className="h-4 w-4" />
+                    </button>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-3 flex justify-end">
+            <button
+              type="button"
+              onClick={() => setResumoConfig(DEFAULT_RESUMO_CONFIG)}
+              className="text-xs font-semibold text-accent transition hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              Restaurar padrão
+            </button>
+          </div>
+        </Card>
+      )}
 
       {/* ── Contas e cartões ───────────────────────────────────
           Cada cartão é um cartão com a fatura do mês e o uso do limite;
@@ -471,10 +741,41 @@ export function Dashboard() {
 
         {/* Evolução no ano */}
         <Card className="p-4 rounded-3xl sm:p-5 lg:col-span-3">
-          <h2 className="font-semibold text-slate-900 dark:text-white">Evolução em {year}</h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Receitas e despesas por mês, com o saldo acumulado.
-          </p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="font-semibold text-slate-900 dark:text-white">Evolução em {year}</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Receitas e despesas por mês, com o saldo acumulado.
+              </p>
+            </div>
+            <div
+              role="group"
+              aria-label="Tipo de gráfico"
+              className="flex rounded-full bg-slate-100 p-1 dark:bg-zinc-800"
+            >
+              {(
+                [
+                  ['barra', 'Barra'],
+                  ['linha', 'Linha'],
+                  ['area', 'Área'],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={chartType === value}
+                  onClick={() => setChartType(value)}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                    chartType === value
+                      ? 'bg-white text-slate-900 shadow-sm dark:bg-zinc-900 dark:text-white'
+                      : 'text-slate-500 hover:text-slate-700 dark:text-zinc-400 dark:hover:text-zinc-200'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="mt-4 h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={yearly} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -489,8 +790,38 @@ export function Dashboard() {
                 />
                 <Tooltip formatter={(value) => formatBRL(Number(value))} />
                 <Legend />
-                <Bar dataKey="Receitas" fill="#10b981" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="Despesas" fill="#f472b6" radius={[4, 4, 0, 0]} />
+                {chartType === 'barra' ? (
+                  <>
+                    <Bar dataKey="Receitas" fill="#10b981" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="Despesas" fill="#f472b6" radius={[4, 4, 0, 0]} />
+                  </>
+                ) : chartType === 'linha' ? (
+                  <>
+                    <Line type="monotone" dataKey="Receitas" stroke="#10b981" strokeWidth={2.5} dot={false} />
+                    <Line type="monotone" dataKey="Despesas" stroke="#f472b6" strokeWidth={2.5} dot={false} />
+                  </>
+                ) : (
+                  <>
+                    <Area
+                      type="monotone"
+                      dataKey="Receitas"
+                      stroke="#10b981"
+                      fill="#10b981"
+                      fillOpacity={0.25}
+                      strokeWidth={2.5}
+                      dot={false}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="Despesas"
+                      stroke="#f472b6"
+                      fill="#f472b6"
+                      fillOpacity={0.25}
+                      strokeWidth={2.5}
+                      dot={false}
+                    />
+                  </>
+                )}
                 <Line
                   type="monotone"
                   dataKey="Saldo Acumulado"
@@ -705,6 +1036,224 @@ export function Dashboard() {
           </ul>
         )}
       </Card>
+      {/* ── Detalhamento do cartão ("Ver origem" / "Ver composição") ────────
+          Modal sem sair do Dashboard. As listas e os totais vêm de
+          cardDetail — a soma bate com o valor do cartão; o Saldo atual e
+          o Saldo previsto mostram ainda a composição da conta. */}
+      <Modal
+        open={detailKind !== null}
+        onClose={() => setDetailKind(null)}
+        title={detailKind === 'previsto' ? 'Saldo previsto' : detail?.title ?? ''}
+      >
+        {detailKind === 'previsto' && previsto ? (
+          <div className="space-y-4">
+            <p className="text-sm leading-relaxed text-slate-600 dark:text-zinc-300">
+              Previsão para o fim do mês, com os valores planejados na grade e nos tetos das categorias.
+            </p>
+            <dl className="space-y-2 rounded-2xl bg-slate-50 p-4 text-sm dark:bg-zinc-800/70">
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-slate-600 dark:text-zinc-300">
+                  Saldo acumulado até {MONTHS_SHORT[previsto.prevMonth - 1]}/{previsto.prevYear}
+                </dt>
+                <dd className="shrink-0 font-semibold tabular-nums text-slate-900 dark:text-white">
+                  <Money value={previsto.acumuladoAnterior} />
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-slate-600 dark:text-zinc-300">+ Receitas planejadas</dt>
+                <dd className="shrink-0 font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                  <Money value={previsto.plannedReceitas} />
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-slate-600 dark:text-zinc-300">− Despesas planejadas</dt>
+                <dd className="shrink-0 font-semibold tabular-nums text-rose-600 dark:text-rose-400">
+                  <Money value={-previsto.plannedDespesas} />
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-2 border-t border-slate-200 pt-2 dark:border-zinc-700">
+                <dt className="font-bold text-slate-900 dark:text-white">= Saldo previsto no fim do mês</dt>
+                <dd className="shrink-0 text-base font-extrabold tabular-nums text-slate-900 dark:text-white">
+                  <Money value={previsto.total} />
+                </dd>
+              </div>
+            </dl>
+            <button
+              type="button"
+              onClick={() => {
+                setDetailKind(null);
+                setPage('grade');
+              }}
+              className="flex w-full items-center justify-center gap-1 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              Ver página completa <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        ) : detail ? (
+          <div className="space-y-5">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-sm text-slate-500 dark:text-zinc-400">Total</span>
+              <span
+                className={`text-2xl font-extrabold tabular-nums ${
+                  detail.total >= 0 ? 'text-slate-900 dark:text-white' : 'text-rose-600 dark:text-rose-400'
+                }`}
+              >
+                <Money value={detail.total} />
+              </span>
+            </div>
+
+            {detail.kind === 'saldo-atual' && (
+              <div className="rounded-2xl bg-slate-50 p-4 text-sm dark:bg-zinc-800/70">
+                <p className="font-semibold text-slate-900 dark:text-white">Como o valor é composto</p>
+                <dl className="mt-2 space-y-1.5">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-slate-600 dark:text-zinc-300">Saldo inicial</dt>
+                    <dd className="shrink-0 font-semibold tabular-nums text-slate-900 dark:text-white">
+                      <Money value={detail.openingBalance} />
+                    </dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-slate-600 dark:text-zinc-300">+ Receitas acumuladas</dt>
+                    <dd className="shrink-0 font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                      <Money value={detail.totalReceitasAcum} />
+                    </dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-slate-600 dark:text-zinc-300">− Despesas acumuladas</dt>
+                    <dd className="shrink-0 font-semibold tabular-nums text-rose-600 dark:text-rose-400">
+                      <Money value={-detail.totalDespesasAcum} />
+                    </dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2 border-t border-slate-200 pt-2 dark:border-zinc-700">
+                    <dt className="font-bold text-slate-900 dark:text-white">= Saldo atual</dt>
+                    <dd className="shrink-0 font-extrabold tabular-nums text-slate-900 dark:text-white">
+                      <Money value={detail.total} />
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            )}
+
+            {detail.kind === 'saldo-mes' && (
+              <div className="rounded-2xl bg-slate-50 p-4 text-sm dark:bg-zinc-800/70">
+                <p className="font-semibold text-slate-900 dark:text-white">Como o valor é composto</p>
+                <dl className="mt-2 space-y-1.5">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-slate-600 dark:text-zinc-300">Receitas do mês</dt>
+                    <dd className="shrink-0 font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                      <Money value={detail.receitas.reduce((s, t) => s + t.amount, 0)} />
+                    </dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-slate-600 dark:text-zinc-300">− Despesas do mês</dt>
+                    <dd className="shrink-0 font-semibold tabular-nums text-rose-600 dark:text-rose-400">
+                      <Money value={-detail.despesas.reduce((s, t) => s + t.amount, 0)} />
+                    </dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2 border-t border-slate-200 pt-2 dark:border-zinc-700">
+                    <dt className="font-bold text-slate-900 dark:text-white">= Saldo do mês</dt>
+                    <dd className="shrink-0 font-extrabold tabular-nums text-slate-900 dark:text-white">
+                      <Money value={detail.total} />
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            )}
+
+            {detail.kind === 'saldo-atual' ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-slate-100 text-left text-xs text-slate-400 dark:border-zinc-800">
+                      <th className="py-2 pr-2 font-semibold">Mês</th>
+                      <th className="py-2 pr-2 text-right font-semibold">Receitas</th>
+                      <th className="py-2 pr-2 text-right font-semibold">Despesas</th>
+                      <th className="py-2 pr-2 text-right font-semibold">Saldo</th>
+                      <th className="py-2 text-right font-semibold">Acumulado</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {detail.months.map((m) => (
+                      <tr
+                        key={`${m.year}-${m.month}`}
+                        className="border-b border-slate-50 last:border-0 dark:border-zinc-800/60"
+                      >
+                        <td className="py-2 pr-2 font-medium text-slate-700 dark:text-zinc-200">{m.label}</td>
+                        <td className="py-2 pr-2 text-right tabular-nums text-emerald-600 dark:text-emerald-400">
+                          <Money value={m.receitas} />
+                        </td>
+                        <td className="py-2 pr-2 text-right tabular-nums text-rose-600 dark:text-rose-400">
+                          <Money value={-m.despesas} />
+                        </td>
+                        <td className="py-2 pr-2 text-right font-semibold tabular-nums text-slate-800 dark:text-zinc-100">
+                          <Money value={m.saldoMes} />
+                        </td>
+                        <td className="py-2 text-right font-semibold tabular-nums text-slate-900 dark:text-white">
+                          <Money value={m.acumulado} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="mt-2 text-xs text-slate-400 dark:text-zinc-500">
+                  Saldo inicial + soma dos saldos mensais = saldo atual.
+                </p>
+              </div>
+            ) : (
+              <>
+                {detail.kind !== 'despesas' && (
+                  <section>
+                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                      Receitas ({detail.receitas.length})
+                    </h3>
+                    {detail.receitas.length === 0 ? (
+                      <p className="py-3 text-sm text-slate-500 dark:text-slate-400">
+                        Nenhuma receita neste mês.
+                      </p>
+                    ) : (
+                      <ul className="divide-y divide-slate-100 dark:divide-zinc-800">
+                        {detail.receitas.map((tx) => (
+                          <DetailTxRow key={tx.id} tx={tx} sign={1} />
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                )}
+                {detail.kind !== 'receitas' && (
+                  <section>
+                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                      Despesas ({detail.despesas.length})
+                    </h3>
+                    {detail.despesas.length === 0 ? (
+                      <p className="py-3 text-sm text-slate-500 dark:text-slate-400">
+                        Nenhuma despesa neste mês.
+                      </p>
+                    ) : (
+                      <ul className="divide-y divide-slate-100 dark:divide-zinc-800">
+                        {detail.despesas.map((tx) => (
+                          <DetailTxRow key={tx.id} tx={tx} sign={-1} />
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                )}
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                const page = DETAIL_PAGE[detail.kind];
+                setDetailKind(null);
+                setPage(page);
+              }}
+              className="flex w-full items-center justify-center gap-1 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              Ver página completa <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        ) : null}
+      </Modal>
     </motion.div>
   );
 }

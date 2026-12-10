@@ -24,6 +24,7 @@ export interface Category {
   icon: string; // nome do ícone Lucide (string, resolvido em lib/icons.ts)
   owner?: Owner;
   budgetMonthly?: number; // teto mensal planejado (R$)
+  archived?: boolean; // true: arquivada — some dos seletores, sem apagar os lançamentos
 }
 
 export interface Recurrence {
@@ -103,10 +104,16 @@ export interface AppState {
 
 export type PageKey =
   | 'dashboard'
+  | 'receitas'
+  | 'despesas'
   | 'grade'
   | 'lancamentos'
   | 'cartoes'
   | 'metas'
+  | 'graficos'
+  | 'contas'
+  | 'categorias'
+  | 'calendario'
   | 'config';
 
 export const MONTHS_PT = [

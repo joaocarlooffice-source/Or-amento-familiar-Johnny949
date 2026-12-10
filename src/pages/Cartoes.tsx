@@ -70,6 +70,8 @@ export function Cartoes() {
   const [buyCard, setBuyCard] = useState<CardType | null>(null);
   /** null = soma de todos os cartões na fatura exibida. */
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+  /** Modal "quais despesas foram consideradas nesta fatura". */
+  const [showInvoiceDetail, setShowInvoiceDetail] = useState(false);
 
   const monthTxs = useMemo(() => monthTransactions(state, year, month), [state, year, month]);
 
@@ -279,9 +281,15 @@ export function Cartoes() {
                     <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-zinc-500">
                       Fatura · {MONTHS_PT[month - 1]} de {year}
                     </p>
-                    <p className="mt-1 text-2xl font-extrabold tabular-nums tracking-tight text-slate-900 dark:text-white">
+                    <button
+                      type="button"
+                      onClick={() => setShowInvoiceDetail(true)}
+                      title="Toque para ver quais despesas foram consideradas nesta fatura"
+                      aria-label="Ver despesas consideradas nesta fatura"
+                      className="mt-1 rounded-lg text-left text-2xl font-extrabold tabular-nums tracking-tight text-slate-900 underline decoration-slate-300 decoration-dotted underline-offset-4 transition hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:text-white dark:decoration-zinc-600"
+                    >
                       <Money value={invoiceTotalMes} />
-                    </p>
+                    </button>
                     <p className="mt-0.5 text-xs text-slate-500 dark:text-zinc-400">
                       {selectedCard ? `Cartão ${selectedCard.name}` : 'Soma de todos os cartões'}
                       {selectedCard ? ` · fecha dia ${selectedCard.closingDay} · vence dia ${selectedCard.dueDay}` : ''}
@@ -612,6 +620,50 @@ export function Cartoes() {
             defaultDate={toISODate(new Date())}
             onDone={() => setBuyCard(null)}
           />
+        )}
+      </Modal>
+
+      {/* Despesas consideradas na fatura exibida */}
+      <Modal
+        open={showInvoiceDetail}
+        onClose={() => setShowInvoiceDetail(false)}
+        title={`Fatura · ${MONTHS_PT[month - 1]} de ${year}${selectedCard ? ` · ${selectedCard.name}` : ''}`}
+      >
+        <p className="text-sm text-slate-500 dark:text-zinc-400">
+          Estas são as despesas consideradas no valor em aberto
+          {selectedCard ? ` do cartão ${selectedCard.name}` : ' de todos os cartões'}.
+        </p>
+        {invoiceTxs.length === 0 ? (
+          <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2.5 text-sm text-slate-500 dark:bg-zinc-800/60 dark:text-zinc-400">
+            Nenhuma despesa nesta fatura.
+          </p>
+        ) : (
+          <>
+            <ul className="mt-3 divide-y divide-slate-100 dark:divide-zinc-800">
+              {invoiceTxs.map((tx) => (
+                <li key={tx.id} className="flex items-center gap-3 py-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-slate-800 dark:text-zinc-100">
+                      {tx.description}
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-zinc-400">
+                      {formatDateBR(tx.date)}
+                      {tx.recurring?.installmentsTotal &&
+                        ` · Parcela ${tx.recurring.installmentNumber}/${tx.recurring.installmentsTotal}`}
+                    </p>
+                  </div>
+                  <StatusBadge status={tx.status} />
+                  <Money value={-tx.amount} className="w-24 text-right text-sm font-semibold text-rose-500 dark:text-rose-400" />
+                </li>
+              ))}
+            </ul>
+            <div className="mt-3 flex items-baseline justify-between border-t border-slate-100 pt-3 text-sm dark:border-zinc-800">
+              <span className="font-semibold text-slate-700 dark:text-zinc-200">
+                Total da fatura ({invoiceTxs.length} {invoiceTxs.length === 1 ? 'despesa' : 'despesas'})
+              </span>
+              <Money value={invoiceTotalMes} className="text-base font-bold text-slate-900 dark:text-white" />
+            </div>
+          </>
         )}
       </Modal>
     </div>

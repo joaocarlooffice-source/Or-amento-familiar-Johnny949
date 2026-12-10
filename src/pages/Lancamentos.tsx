@@ -145,7 +145,7 @@ export function Lancamentos() {
               className={`${inputCls} w-full`}
             >
               <option value="all">Todas</option>
-              {state.categories.map((c) => (
+              {state.categories.filter((c) => !c.archived).map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
                 </option>
