@@ -847,13 +847,13 @@
       "amount": 450,
       "type": "despesa",
       "categoryId": "mxcku32f-lveyu24",
-      "owner": "eu",
+      "owner": "casal",
       "date": "2027-01-08",
       "status": "pendente",
       "account": "conta-corrente",
       "id": "mxhfgbh8-323r9qf",
       "createdAt": "2026-12-10T10:41:47.804Z",
-      "updatedAt": "2026-12-10T10:41:47.804Z"
+      "updatedAt": "2026-12-10T10:44:38.593Z"
     },
     {
       "description": "Seguro do Carro",
