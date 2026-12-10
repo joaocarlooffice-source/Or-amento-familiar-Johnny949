@@ -1,6 +1,6 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { motion } from 'framer-motion';
-import { CreditCard, Pencil, Plus, Trash2, Zap } from 'lucide-react';
+import { ChevronDown, CreditCard, Pencil, Plus, Trash2, Zap } from 'lucide-react';
 import { useApp } from '../store/AppContext';
 import { formatBRL, formatDateBR, toISODate } from '../lib/format';
 import { monthTransactions } from '../lib/calc';
@@ -60,6 +60,30 @@ function clampDay(v: string): number {
   return Math.max(1, Math.min(31, Math.round(n)));
 }
 
+/** Recolhimento da página de Cartões: tudo começa fechado; a escolha fica guardada no aparelho. */
+const EXPANDED_KEY = 'orcamento-familiar:cartoes-expandidos';
+
+interface ExpandedState {
+  invoice: boolean;
+  cards: string[];
+}
+
+function loadExpandedState(): ExpandedState {
+  try {
+    const raw = localStorage.getItem(EXPANDED_KEY);
+    if (!raw) return { invoice: false, cards: [] };
+    const parsed = JSON.parse(raw) as Partial<ExpandedState>;
+    return {
+      invoice: parsed.invoice === true,
+      cards: Array.isArray(parsed.cards)
+        ? parsed.cards.filter((c): c is string => typeof c === 'string')
+        : [],
+    };
+  } catch {
+    return { invoice: false, cards: [] };
+  }
+}
+
 export function Cartoes() {
   const { state, dispatch, toast } = useApp();
   const now = new Date();
@@ -72,6 +96,21 @@ export function Cartoes() {
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   /** Modal "quais despesas foram consideradas nesta fatura". */
   const [showInvoiceDetail, setShowInvoiceDetail] = useState(false);
+  /** Recolhimento: tudo começa fechado (fatura do mês e cada cartão). */
+  const [expanded, setExpanded] = useState<ExpandedState>(loadExpandedState);
+  useEffect(() => {
+    try {
+      localStorage.setItem(EXPANDED_KEY, JSON.stringify(expanded));
+    } catch {
+      /* armazenamento indisponível — o recolhimento só vale para a sessão */
+    }
+  }, [expanded]);
+  const toggleInvoice = () => setExpanded((e) => ({ ...e, invoice: !e.invoice }));
+  const toggleCard = (id: string) =>
+    setExpanded((e) => ({
+      ...e,
+      cards: e.cards.includes(id) ? e.cards.filter((c) => c !== id) : [...e.cards, id],
+    }));
 
   const monthTxs = useMemo(() => monthTransactions(state, year, month), [state, year, month]);
 
@@ -275,7 +314,24 @@ export function Cartoes() {
             transition={{ duration: 0.2 }}
           >
             <Card className="overflow-hidden">
-              <div className="border-b border-slate-100 px-4 py-4 dark:border-zinc-800">
+              <div
+                role="button"
+                tabIndex={0}
+                aria-expanded={expanded.invoice}
+                aria-label={
+                  expanded.invoice
+                    ? 'Recolher compras da fatura'
+                    : `Ver compras da fatura (${invoiceTxs.length})`
+                }
+                onClick={toggleInvoice}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    toggleInvoice();
+                  }
+                }}
+                className="cursor-pointer border-b border-slate-100 px-4 py-4 transition hover:bg-slate-50/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent dark:border-zinc-800 dark:hover:bg-zinc-800/40"
+              >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-zinc-500">
@@ -283,7 +339,10 @@ export function Cartoes() {
                     </p>
                     <button
                       type="button"
-                      onClick={() => setShowInvoiceDetail(true)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setShowInvoiceDetail(true);
+                      }}
                       title="Toque para ver quais despesas foram consideradas nesta fatura"
                       aria-label="Ver despesas consideradas nesta fatura"
                       className="mt-1 rounded-lg text-left text-2xl font-extrabold tabular-nums tracking-tight text-slate-900 underline decoration-slate-300 decoration-dotted underline-offset-4 transition hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:text-white dark:decoration-zinc-600"
@@ -295,23 +354,36 @@ export function Cartoes() {
                       {selectedCard ? ` · fecha dia ${selectedCard.closingDay} · vence dia ${selectedCard.dueDay}` : ''}
                     </p>
                   </div>
-                  {selectedCard && (
-                    <button
-                      type="button"
-                      onClick={() => handleAnticipate(selectedCard)}
-                      disabled={(anticipateByCard.get(selectedCard.id) ?? []).length === 0}
-                      title={
-                        (anticipateByCard.get(selectedCard.id) ?? []).length === 0
-                          ? 'Nenhuma parcela restante para antecipar neste cartão'
-                          : 'Marcar como pagas as parcelas restantes das compras desta fatura'
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                    >
-                      <Zap className="h-3.5 w-3.5" /> Antecipar pagamento
-                    </button>
-                  )}
+                  <div className="flex shrink-0 flex-col items-end gap-2">
+                    {selectedCard && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleAnticipate(selectedCard);
+                        }}
+                        disabled={(anticipateByCard.get(selectedCard.id) ?? []).length === 0}
+                        title={
+                          (anticipateByCard.get(selectedCard.id) ?? []).length === 0
+                            ? 'Nenhuma parcela restante para antecipar neste cartão'
+                            : 'Marcar como pagas as parcelas restantes das compras desta fatura'
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                      >
+                        <Zap className="h-3.5 w-3.5" /> Antecipar pagamento
+                      </button>
+                    )}
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent">
+                      {expanded.invoice ? 'Ocultar compras' : `Ver compras (${invoiceTxs.length})`}
+                      <ChevronDown
+                        className={`h-4 w-4 transition-transform ${expanded.invoice ? 'rotate-180' : ''}`}
+                      />
+                    </span>
+                  </div>
                 </div>
               </div>
+              {expanded.invoice && (
+                <>
               {invoiceGroups.length === 0 ? (
                 <p className="px-4 py-6 text-center text-sm text-slate-500 dark:text-zinc-400">
                   Nenhuma despesa {selectedCard ? `no cartão ${selectedCard.name}` : 'nos cartões'} em {MONTHS_PT[month - 1].toLowerCase()} de {year}.
@@ -353,6 +425,8 @@ export function Cartoes() {
                     </div>
                   );
                 })
+                  )}
+                </>
               )}
             </Card>
           </motion.div>
@@ -378,11 +452,30 @@ export function Cartoes() {
             const spent = txs.filter((t) => t.type === 'despesa' && !t.ignored).reduce((s, t) => s + t.amount, 0);
             const pct = card.limit > 0 ? (spent / card.limit) * 100 : 0;
             const tone = pct >= 90 ? 'red' : pct >= 70 ? 'amber' : 'green';
+            const isOpen = expanded.cards.includes(card.id);
             return (
               <motion.div key={card.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
                 <Card className="overflow-hidden">
                   <div className="h-1.5 w-full" style={{ backgroundColor: card.color }} aria-hidden />
-                  <div className="space-y-4 p-4">
+                  {/* Resumo do cartão — toque para expandir/recolher as compras */}
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-expanded={isOpen}
+                    aria-label={
+                      isOpen
+                        ? `Recolher compras do cartão ${card.name}`
+                        : `Ver compras do cartão ${card.name} (${txs.length})`
+                    }
+                    onClick={() => toggleCard(card.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggleCard(card.id);
+                      }
+                    }}
+                    className="cursor-pointer space-y-4 p-4 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+                  >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <h2 className="truncate text-base font-bold text-slate-800 dark:text-zinc-100">
@@ -398,7 +491,10 @@ export function Cartoes() {
                       <div className="flex shrink-0 items-center gap-1">
                         <button
                           type="button"
-                          onClick={() => openEdit(card)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openEdit(card);
+                          }}
                           title="Editar cartão"
                           aria-label={`Editar cartão ${card.name}`}
                           className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
@@ -407,7 +503,10 @@ export function Cartoes() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleDelete(card)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDelete(card);
+                          }}
                           title="Excluir cartão"
                           aria-label={`Excluir cartão ${card.name}`}
                           className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:hover:bg-zinc-800"
@@ -432,10 +531,29 @@ export function Cartoes() {
                       </p>
                     </div>
 
-                    <div>
+                    <div className="flex items-center justify-between gap-3">
+                      <h3 className="text-sm font-semibold text-slate-700 dark:text-zinc-200">
+                        Fatura do mês · <Money value={spent} />
+                      </h3>
+                      <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-accent">
+                        {isOpen ? 'Ocultar compras' : `Ver compras (${txs.length})`}
+                        <ChevronDown
+                          className={`h-4 w-4 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                        />
+                      </span>
+                    </div>
+                  </div>
+
+                  {isOpen && (
+                    <motion.div
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      transition={{ duration: 0.15 }}
+                      className="border-t border-slate-100 px-4 pb-4 pt-3 dark:border-zinc-800"
+                    >
                       <div className="mb-2 flex items-center justify-between">
                         <h3 className="text-sm font-semibold text-slate-700 dark:text-zinc-200">
-                          Fatura do mês · <Money value={spent} />
+                          Compras do mês
                         </h3>
                         <button
                           type="button"
@@ -497,8 +615,8 @@ export function Cartoes() {
                           ))}
                         </ul>
                       )}
-                    </div>
-                  </div>
+                    </motion.div>
+                  )}
                 </Card>
               </motion.div>
             );
