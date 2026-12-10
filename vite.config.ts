@@ -4,6 +4,10 @@ import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
 export default defineConfig({
+  // Site de projeto do GitHub Pages: os assets precisam ser servidos sob
+  // o subcaminho do repositório, senão o navegador resolve /assets/... na
+  // raiz do domínio (404) e a página fica branca.
+  base: '/Or-amento-familiar-Johnny949/',
   plugins: [
     react(),
     VitePWA({
