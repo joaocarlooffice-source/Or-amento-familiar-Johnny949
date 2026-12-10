@@ -1529,12 +1529,6 @@
     {
       "categoryId": "mxcku32f-w06ylos",
       "year": 2027,
-      "month": 1,
-      "amount": 300
-    },
-    {
-      "categoryId": "mxcku32f-w06ylos",
-      "year": 2027,
       "month": 2,
       "amount": 0
     },
@@ -1591,6 +1585,12 @@
       "year": 2027,
       "month": 4,
       "amount": 0
+    },
+    {
+      "categoryId": "mxcku32f-w06ylos",
+      "year": 2027,
+      "month": 1,
+      "amount": 400
     }
   ],
   "householdName": "Nossa Família",
