@@ -25,7 +25,9 @@
       // barra do sistema pegar a cor nova.
       try {
         var theme = localStorage.getItem('orcamento-familiar:theme');
+        var pretao = theme === 'pretao';
         var dark =
+          pretao ||
           theme === 'escuro' ||
           (theme === 'sistema' &&
             window.matchMedia &&
@@ -41,7 +43,10 @@
         };
         var accentId = localStorage.getItem('orcamento-familiar:accent') || 'esmeralda';
         var hex = ACCENT_HEX[accentId] || '#10b981';
-        if (dark) {
+        if (pretao) {
+          // Pretão fluorescente: barra do topo preta, da cor do fundo.
+          hex = '#000000';
+        } else if (dark) {
           var n = parseInt(hex.slice(1), 16);
           var r = Math.round(((n >> 16) & 0xff) * 0.65);
           var g = Math.round(((n >> 8) & 0xff) * 0.65);
@@ -51,13 +56,14 @@
         var meta = document.querySelector('meta[name="theme-color"]');
         if (meta) meta.setAttribute('content', hex);
         if (dark) document.documentElement.classList.add('dark');
+        if (pretao) document.documentElement.classList.add('pretao');
       } catch (e) {
         /* segue com o padrão claro */
       }
     </script>
     <title>Orçamento Familiar — Gestão Financeira do Casal</title>
-    <script type="module" crossorigin src="./assets/index-vaxD3HiM.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DD1fR3p_.css">
+    <script type="module" crossorigin src="./assets/index-6CsmGc6H.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Bb-eE-Wb.css">
   </head>
   <body>
     <div id="root"></div>
