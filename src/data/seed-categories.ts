@@ -29,12 +29,6 @@ export const SEED_CATEGORIES: Omit<Category, 'id'>[] = [
   { name: 'Outros Eventuais', kind: 'eventual', color: '#94a3b8', icon: 'Sparkles' },
 ];
 
-export const OWNER_LABELS: Record<string, string> = {
-  eu: 'Meu',
-  conjuge: 'Cônjuge',
-  casal: 'Casal',
-};
-
 export const CATEGORY_COLORS = [
   '#10b981', '#059669', '#34d399', '#6366f1', '#0ea5e9', '#f59e0b',
   '#8b5cf6', '#06b6d4', '#f97316', '#ef4444', '#64748b', '#a855f7',

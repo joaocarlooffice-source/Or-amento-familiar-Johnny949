@@ -67,6 +67,7 @@ import {
   type StatusFilter,
   type TxTypeFilter,
 } from '../lib/graficos';
+import { ownerLabel } from '../lib/owner';
 import { Card } from '../components/ui/Card';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Modal } from '../components/ui/Modal';
@@ -115,13 +116,6 @@ const METRIC_DESCRIPTION: Record<Metric, string> = {
     'Saldo acumulado por conta/cartão ao longo dos meses. Parte de zero por conta — o app não guarda saldo inicial por conta.',
   fixasParceladas:
     'Despesas do período divididas em fixas, parceladas e outras (eventuais/cartão à vista).',
-};
-
-const OWNER_LABEL: Record<OwnerFilter, string> = {
-  todos: 'Todos os titulares',
-  eu: 'Eu',
-  conjuge: 'Cônjuge',
-  casal: 'Casal',
 };
 
 const PERIOD_OPTIONS = [3, 6, 12] as const;
@@ -408,9 +402,9 @@ export function Graficos() {
               label="Titular"
               value={owner}
               onChange={(v) => setOwner(v as OwnerFilter)}
-              options={(Object.keys(OWNER_LABEL) as OwnerFilter[]).map((o) => ({
+              options={(['todos', 'eu', 'conjuge', 'casal'] as OwnerFilter[]).map((o) => ({
                 value: o,
-                label: OWNER_LABEL[o],
+                label: o === 'todos' ? 'Todos os titulares' : ownerLabel(o, state.memberNames),
               }))}
             />
           </div>

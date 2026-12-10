@@ -11,7 +11,7 @@ import { monthTransactions } from '../lib/calc';
 import { endpointLabel } from '../lib/invoice';
 import { categoryIcon } from '../lib/icons';
 import { safeAreaBottom } from '../lib/safe-area';
-import { OWNER_LABELS } from '../data/seed-categories';
+import { ownerLabel } from '../lib/owner';
 import type { Owner, Transaction, TxStatus, TxType } from '../types';
 import { Money } from '../components/ui/Money';
 import { Card } from '../components/ui/Card';
@@ -610,9 +610,9 @@ export function Lancamentos() {
               className={`${inputCls} w-full`}
             >
               <option value="all">Todos</option>
-              <option value="eu">{OWNER_LABELS.eu}</option>
-              <option value="conjuge">{OWNER_LABELS.conjuge}</option>
-              <option value="casal">{OWNER_LABELS.casal}</option>
+              <option value="eu">{ownerLabel('eu', state.memberNames)}</option>
+              <option value="conjuge">{ownerLabel('conjuge', state.memberNames)}</option>
+              <option value="casal">Casal</option>
             </select>
           </label>
           <label className="block">

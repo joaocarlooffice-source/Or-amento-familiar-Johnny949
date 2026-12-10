@@ -1,4 +1,6 @@
 import type { Owner, TxStatus } from '../../types';
+import { useApp } from '../../store/AppContext';
+import { ownerLabel } from '../../lib/owner';
 
 const STATUS_STYLES: Record<TxStatus, { label: string; classes: string }> = {
   pago: {
@@ -30,12 +32,6 @@ export function StatusBadge({ status }: { status: TxStatus }) {
   );
 }
 
-const OWNER_LABELS: Record<Owner, string> = {
-  eu: 'Meu',
-  conjuge: 'Cônjuge',
-  casal: 'Casal',
-};
-
 const OWNER_STYLES: Record<Owner, string> = {
   eu: 'bg-sky-50 text-sky-700 ring-sky-600/20 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-400/20',
   conjuge:
@@ -44,12 +40,14 @@ const OWNER_STYLES: Record<Owner, string> = {
     'bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-400/20',
 };
 
+/** Selo do titular: o nome vem dos membros configurados (João / Bia). */
 export function OwnerBadge({ owner }: { owner: Owner }) {
+  const { state } = useApp();
   return (
     <span
       className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${OWNER_STYLES[owner]}`}
     >
-      {OWNER_LABELS[owner]}
+      {ownerLabel(owner, state.memberNames)}
     </span>
   );
 }

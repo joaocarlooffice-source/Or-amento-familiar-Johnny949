@@ -6,7 +6,8 @@ import { formatBRL, formatDateBR, toISODate } from '../lib/format';
 import { monthTransactions } from '../lib/calc';
 import { anticipationTargets, groupByDate, invoiceTotal, nextMonths } from '../lib/invoice';
 import { MONTHS_PT } from '../types';
-import { OWNER_LABELS, CATEGORY_COLORS } from '../data/seed-categories';
+import { CATEGORY_COLORS } from '../data/seed-categories';
+import { ownerLabel } from '../lib/owner';
 import type { Card as CardType, Owner, Transaction } from '../types';
 import { Money } from '../components/ui/Money';
 import { Card } from '../components/ui/Card';
@@ -650,9 +651,9 @@ export function Cartoes() {
                 onChange={(e) => setForm({ ...form, holder: e.target.value as Owner })}
                 className={inputCls}
               >
-                <option value="eu">{OWNER_LABELS.eu}</option>
-                <option value="conjuge">{OWNER_LABELS.conjuge}</option>
-                <option value="casal">{OWNER_LABELS.casal}</option>
+                <option value="eu">{ownerLabel('eu', state.memberNames)}</option>
+                <option value="conjuge">{ownerLabel('conjuge', state.memberNames)}</option>
+                <option value="casal">Casal</option>
               </select>
             </label>
             <label className="block">

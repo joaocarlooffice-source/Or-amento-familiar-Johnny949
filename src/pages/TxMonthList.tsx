@@ -17,7 +17,7 @@ import {
   type TxMonthSortKey,
 } from '../lib/tx-list.js';
 import { consumeTxMonthInitial } from '../lib/txmonth-handoff';
-import { OWNER_LABELS } from '../data/seed-categories';
+import { ownerLabel } from '../lib/owner';
 import { MONTHS_SHORT } from '../types';
 import type { Owner, Transaction, TxStatus, TxType } from '../types';
 import { Money } from '../components/ui/Money';
@@ -460,9 +460,9 @@ export function TxMonthList({
               className={`${inputCls} w-full`}
             >
               <option value="all">Todos</option>
-              <option value="eu">{OWNER_LABELS.eu}</option>
-              <option value="conjuge">{OWNER_LABELS.conjuge}</option>
-              <option value="casal">{OWNER_LABELS.casal}</option>
+              <option value="eu">{ownerLabel('eu', state.memberNames)}</option>
+              <option value="conjuge">{ownerLabel('conjuge', state.memberNames)}</option>
+              <option value="casal">Casal</option>
             </select>
           </label>
           <label className="block">

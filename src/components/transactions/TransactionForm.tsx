@@ -52,6 +52,7 @@ import {
   initialContaValue,
   resolveAccountSelection,
 } from '../../lib/account-resolve';
+import { ownerLabel } from '../../lib/owner';
 import type {
   Owner,
   Transaction,
@@ -60,12 +61,6 @@ import type {
   TxStatus,
   TxType,
 } from '../../types';
-
-const OWNER_OPTIONS: { value: Owner; label: string }[] = [
-  { value: 'eu', label: 'Meu' },
-  { value: 'conjuge', label: 'Cônjuge' },
-  { value: 'casal', label: 'Casal' },
-];
 
 const ACCOUNT_OPTIONS: { value: TxAccount; label: string; icon: LucideIcon }[] = [
   { value: 'dinheiro', label: 'Dinheiro', icon: Banknote },
@@ -198,6 +193,13 @@ export function TransactionForm({
 }) {
   const { state, dispatch, toast } = useApp();
   const isEditing = !!initial;
+
+  /** Titular: os nomes vêm dos membros configurados (João / Bia). */
+  const ownerOptions: { value: Owner; label: string }[] = [
+    { value: 'eu', label: ownerLabel('eu', state.memberNames) },
+    { value: 'conjuge', label: ownerLabel('conjuge', state.memberNames) },
+    { value: 'casal', label: 'Casal' },
+  ];
 
   const [type, setType] = useState<TxType>(
     initial?.type ?? (defaultCardId ? 'despesa' : defaultType) ?? 'despesa',
@@ -1217,7 +1219,7 @@ export function TransactionForm({
                 label="Titular"
                 value={owner}
                 onChange={(v) => setOwner(v as Owner)}
-                options={OWNER_OPTIONS.map((o) => ({
+                options={ownerOptions.map((o) => ({
                   value: o.value,
                   label: o.label,
                   icon: <User />,

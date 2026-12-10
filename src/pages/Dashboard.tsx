@@ -53,6 +53,7 @@ import { ResumoChart } from '../components/ResumoChart';
 import { cardDetail, DETAIL_PAGE, type DetailKind } from '../lib/dashboard-detail';
 import { cardsSummary } from '../lib/cards-summary';
 import { setTxMonthInitial } from '../lib/txmonth-handoff';
+import { ownerLabel } from '../lib/owner';
 import { categoryIcon } from '../lib/icons';
 import { endpointLabel } from '../lib/invoice';
 import { MONTHS_SHORT } from '../types';
@@ -63,12 +64,6 @@ import { Modal } from '../components/ui/Modal';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ProgressBar } from '../components/ui/ProgressBar';
 import { MonthNav } from '../components/layout/MonthNav';
-
-const OWNER_LABEL: Record<string, string> = {
-  eu: 'Meu',
-  conjuge: 'Cônjuge',
-  casal: 'Casal',
-};
 
 const STATUS_LABEL: Record<TxStatus, string> = {
   pago: 'Pago',
@@ -197,7 +192,7 @@ function DetailTxRow({ tx, sign }: { tx: Transaction; sign: 1 | -1 }) {
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium text-slate-900 dark:text-white">{tx.description}</p>
         <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-          {cat?.name ?? 'Sem categoria'} · {formatDateBR(tx.date)} · {OWNER_LABEL[tx.owner] ?? tx.owner}
+          {cat?.name ?? 'Sem categoria'} · {formatDateBR(tx.date)} · {ownerLabel(tx.owner, state.memberNames)}
           {card ? ` · ${card.name}` : ''}
           {tx.recurring?.installmentNumber && tx.recurring?.installmentsTotal
             ? ` · Parcela ${tx.recurring.installmentNumber} de ${tx.recurring.installmentsTotal}`
@@ -1098,7 +1093,7 @@ export function Dashboard() {
                       {card.name}
                     </span>
                     <span className="block text-xs text-slate-500 dark:text-zinc-400">
-                      {OWNER_LABEL[card.holder] ?? card.holder} · vence dia {card.dueDay}
+                      {ownerLabel(card.holder, state.memberNames)} · vence dia {card.dueDay}
                     </span>
                   </span>
                 </span>
@@ -1582,8 +1577,8 @@ export function Dashboard() {
                     </p>
                     <p className="truncate text-xs text-slate-500 dark:text-slate-400">
                       {isTransfer
-                        ? `Transferência · ${formatDateBR(tx.date)} · ${OWNER_LABEL[tx.owner] ?? tx.owner}`
-                        : `${cat?.name ?? 'Sem categoria'}${tx.subcategory ? ` · ${tx.subcategory}` : ''} · ${formatDateBR(tx.date)} · ${OWNER_LABEL[tx.owner] ?? tx.owner}`}
+                        ? `Transferência · ${formatDateBR(tx.date)} · ${ownerLabel(tx.owner, state.memberNames)}`
+                        : `${cat?.name ?? 'Sem categoria'}${tx.subcategory ? ` · ${tx.subcategory}` : ''} · ${formatDateBR(tx.date)} · ${ownerLabel(tx.owner, state.memberNames)}`}
                       {tx.cardId ? ` · ${state.cards.find((c) => c.id === tx.cardId)?.name ?? 'Cartão'}` : ''}
                       {tx.recurring?.installmentNumber && tx.recurring?.installmentsTotal
                         ? ` · ${tx.recurring.installmentNumber}/${tx.recurring.installmentsTotal}`
