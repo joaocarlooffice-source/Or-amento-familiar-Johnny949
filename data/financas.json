@@ -808,13 +808,13 @@
       "amount": 110,
       "type": "despesa",
       "categoryId": "mxcku32f-0wty5a7",
-      "owner": "eu",
+      "owner": "conjuge",
       "date": "2027-01-08",
       "status": "pendente",
       "account": "conta-corrente",
       "id": "mxgt25nd-7prvjsl",
       "createdAt": "2026-12-10T00:14:55.513Z",
-      "updatedAt": "2026-12-10T10:40:44.019Z"
+      "updatedAt": "2026-12-10T10:44:53.796Z"
     },
     {
       "description": "Energia",
