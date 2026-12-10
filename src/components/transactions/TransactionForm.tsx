@@ -1,13 +1,18 @@
 // ── Formulário de lançamento (fase 2) ────────────────────────────────────
 // Layout em linhas limpas: Descrição → Valor grande → Conta única →
-// Compra no cartão (só quando a Conta é um cartão) → Repetição → Data →
-// Efetivada → Categoria/Subcategoria → Tags → Encargos/Desconto →
-// Observações → Salvar e continuar / Ignorar nos totais.
+// Compra no cartão (só quando a Conta é um cartão) → Parcelamento (despesa
+// sem cartão) → Repetição → Data → Efetivada → Categoria/Subcategoria →
+// Tags → Encargos/Desconto → Observações → Salvar e continuar / Ignorar
+// nos totais.
 // - Campos numéricos de contagem (parcelas, repetição, parcela atual) são
 //   STRING com inputMode numeric e só viram número ao salvar (clamp) — o
 //   "bug do 1": apagar o campo não volta para 1 no meio da digitação.
 // - Compra no cartão: Crédito/Débito, digitar total ou parcela (o outro
 //   calcula sozinho), em quantas vezes, parcela atual e prévia ao vivo.
+// - Parcelamento (despesa sem cartão): o MESMO bloco do cartão, com os
+//   rótulos adaptados (Parcelado/À vista, "Valor total" e "Esta despesa é
+//   a parcela número __ de N"). Na edição de uma parcelada, o bloco vem
+//   preenchido e as alterações valem para aquela parcela.
 // - Transferência: só Valor, De, Para, Data e Observações.
 // - Calculadora embutida no Valor (e em encargos/desconto) quando ligada.
 
@@ -32,8 +37,11 @@ import {
   buildInstallmentPreview,
   clampCount,
   formatAmountInput,
+  loadTxValueMode,
   parseAmount,
   roundCents,
+  saveTxValueMode,
+  type TxValueMode,
 } from '../../lib/calculator';
 import {
   AmountCalculator,
@@ -195,9 +203,17 @@ export function TransactionForm({
     initial?.type ?? (defaultCardId ? 'despesa' : defaultType) ?? 'despesa',
   );
   const [description, setDescription] = useState(initial?.description ?? '');
-  const [amountStr, setAmountStr] = useState(
-    initial ? formatAmountInput(initial.amount) : '',
-  );
+  const [amountStr, setAmountStr] = useState(() => {
+    if (!initial) return '';
+    // Edição de parcelada: o valor guardado é o de CADA parcela. Se a
+    // preferência de VOU DIGITAR for "total", o campo abre com o total
+    // (parcela × N); se for "parcela", abre com o valor guardado.
+    const n = initial.recurring?.installmentsTotal ?? 1;
+    const parcelada = initial.type === 'despesa' && !initial.cardId && n > 1;
+    return formatAmountInput(
+      parcelada && loadTxValueMode() === 'total' ? roundCents(initial.amount * n) : initial.amount,
+    );
+  });
   const [categoryId, setCategoryId] = useState(initial?.categoryId ?? '');
   const [owner, setOwner] = useState<Owner>(initial?.owner ?? 'eu');
   const [date, setDate] = useState(initial?.date ?? defaultDate ?? toISODate(new Date()));
@@ -259,7 +275,11 @@ export function TransactionForm({
   }, [type, state.cards, isEditing, cardId]);
   // Compra no cartão (só na criação — edição não reparcela).
   const [cardKind, setCardKind] = useState<'credito' | 'debito'>('credito');
-  const [valueMode, setValueMode] = useState<'total' | 'parcela'>('total');
+  // Despesa comum: Parcelado (mostra o bloco) ou À vista (1 lançamento).
+  const [plainKind, setPlainKind] = useState<'parcelado' | 'avista'>('avista');
+  // VOU DIGITAR (total ou parcela): preferência guardada no aparelho,
+  // compartilhada entre o bloco do cartão e o da despesa comum.
+  const [valueMode, setValueMode] = useState<TxValueMode>(() => loadTxValueMode());
   // Contagens em STRING (bug do 1): vazio permitido, clamp só ao salvar.
   const [installmentsStr, setInstallmentsStr] = useState(
     initial?.recurring?.installmentsTotal?.toString() ?? '1',
@@ -331,6 +351,15 @@ export function TransactionForm({
   const installmentsN = clampCount(installmentsStr, 48);
   const firstN = clampCount(firstStr, installmentsN);
   const repeatN = clampCount(repeatStr, 24);
+  // Edição de uma despesa parcelada sem cartão: o bloco de parcelamento
+  // aparece preenchido (N e parcela atual já vêm do lançamento).
+  const isEditingParcelada =
+    isEditing &&
+    initial?.type === 'despesa' &&
+    !initial?.cardId &&
+    (initial?.recurring?.installmentsTotal ?? 1) > 1;
+  const showPlainBlock = type === 'despesa' && !isCardPurchase && (!isEditing || isEditingParcelada);
+  const plainActive = showPlainBlock && (!isEditing ? plainKind === 'parcelado' : true);
   // Cartão: total e parcela se calculam um a partir do outro.
   const cardTotal =
     isCardPurchase && cardKind === 'credito' && valueMode === 'parcela'
@@ -344,13 +373,50 @@ export function TransactionForm({
       : base;
   // Sem cartão: encargos somam e desconto subtrai do valor final.
   const adjustedTotal = Math.max(0, roundCents(base + chargesVal - discountVal));
-  const finalAmount = isCardPurchase ? cardParcela : adjustedTotal;
+  // Despesa comum parcelada: igual ao cartão — no modo total o valor
+  // digitado é o total (parcela = total ÷ N); no modo parcela o valor
+  // digitado é o de cada parcela (total = parcela × N). Antes deste
+  // bloco, a despesa sem cartão salvava N parcelas com o valor total
+  // cheio em cada uma (o texto prometia total ÷ N); agora salva o valor
+  // da parcela, como no cartão.
+  const plainTotal = valueMode === 'parcela' ? roundCents(base * installmentsN) : adjustedTotal;
+  const plainParcela =
+    valueMode === 'total' ? roundCents(adjustedTotal / installmentsN) : base;
+  const finalAmount = isCardPurchase
+    ? cardParcela
+    : plainActive && installmentsN > 1
+      ? plainParcela
+      : adjustedTotal;
 
   const preview =
     isCardPurchase && cardKind === 'credito' && installmentsN > 1 && base > 0
       ? buildInstallmentPreview({ total: cardTotal, count: installmentsN, first: firstN, startDate: date })
-      : [];
-  const showRepeat = !isEditing && !isCardPurchase && type !== 'transferencia' && installmentsN === 1;
+      : !isEditing && plainActive && installmentsN > 1 && base > 0
+        ? buildInstallmentPreview({ total: plainTotal, count: installmentsN, first: firstN, startDate: date })
+        : [];
+  const showRepeat =
+    !isEditing && !isCardPurchase && !plainActive && type !== 'transferencia' && installmentsN === 1;
+
+  /**
+   * Troca VOU DIGITAR e guarda a preferência no aparelho. Na edição de
+   * parcelada, o campo Valor mostra total ou parcela conforme o modo —
+   * ao trocar, o valor digitado é convertido (×N ou ÷N) para o rótulo
+   * continuar verdadeiro. Na criação o valor digitado não muda (igual
+   * ao cartão: só o rótulo e o cálculo mudam).
+   */
+  const changeValueMode = (next: TxValueMode) => {
+    if (next === valueMode) return;
+    if (isEditingParcelada && installmentsN > 1) {
+      const current = parseAmount(amountStr);
+      if (Number.isFinite(current) && current > 0) {
+        const converted =
+          next === 'total' ? roundCents(current * installmentsN) : roundCents(current / installmentsN);
+        setAmountStr(formatAmountInput(converted));
+      }
+    }
+    setValueMode(next);
+    saveTxValueMode(next);
+  };
 
   // ── Transferência: opções De/Para ───────────────────────────────────────
   const endpointOptions = useMemo(() => {
@@ -432,8 +498,10 @@ export function TransactionForm({
     setSubcategory('');
     setTagsStr('');
     setIgnored(false);
-    setValueMode('total');
+    setPlainKind('avista');
     setCardKind('credito');
+    // VOU DIGITAR não volta para 'total': é a preferência guardada no
+    // aparelho e vale para o próximo lançamento também.
     // Mantém tipo, data, categoria, cartão, conta e titular para o próximo.
   };
 
@@ -531,6 +599,18 @@ export function TransactionForm({
           account: cleanCardId ? undefined : account,
           transferFrom: undefined,
           transferTo: undefined,
+          // Edição de parcelada: o bloco permite alterar N e a parcela
+          // atual — vale para ESTA parcela; as outras do grupo não mudam.
+          ...(isEditingParcelada && installmentsN > 1
+            ? {
+                recurring: {
+                  frequency: 'mensal' as const,
+                  installmentsTotal: installmentsN,
+                  installmentNumber: firstN,
+                  groupId: initial.recurring?.groupId,
+                },
+              }
+            : {}),
         },
       });
       toast({ title: 'Lançamento atualizado', description: description.trim(), kind: 'success' });
@@ -555,17 +635,22 @@ export function TransactionForm({
       ignored: ignored || undefined,
       account: cleanCardId ? undefined : account,
       installments:
-        type === 'despesa' && installmentsN > 1 ? installmentsN : undefined,
+        type === 'despesa' && installmentsN > 1 && (isCardPurchase || plainActive)
+          ? installmentsN
+          : undefined,
       firstInstallment:
-        isCardPurchase && cardKind === 'credito' && firstN > 1 ? firstN : undefined,
+        (isCardPurchase && cardKind === 'credito' && firstN > 1) ||
+        (!isCardPurchase && plainActive && firstN > 1)
+          ? firstN
+          : undefined,
       repeatMonths: showRepeat && repeatMode === 'monthly' && repeatN > 1 ? repeatN : undefined,
     };
     dispatch({ type: 'ADD_TX', tx: input });
     const extra =
       isCardPurchase && cardKind === 'credito' && installmentsN > 1
         ? ` em ${installmentsN}x de ${formatBRL(cardParcela)}`
-        : !isCardPurchase && installmentsN > 1
-          ? ` em ${installmentsN}x`
+        : !isCardPurchase && plainActive && installmentsN > 1
+          ? ` em ${installmentsN}x de ${formatBRL(plainParcela)}${firstN > 1 ? ` a partir da ${firstN}ª` : ''}`
           : repeatN > 1 && showRepeat && repeatMode === 'monthly'
             ? ` repetido por ${repeatN} meses`
             : '';
@@ -593,7 +678,7 @@ export function TransactionForm({
       ? 'Encargos'
       : calcField === 'discount'
         ? 'Desconto'
-        : isCardPurchase && valueMode === 'parcela'
+        : (isCardPurchase || plainActive) && valueMode === 'parcela'
           ? 'Valor da parcela'
           : 'Valor';
   const calcInitial =
@@ -695,7 +780,11 @@ export function TransactionForm({
                 ? valueMode === 'total'
                   ? 'Valor total da compra'
                   : 'Valor da parcela'
-                : 'Valor'
+                : plainActive
+                  ? valueMode === 'total'
+                    ? 'Valor total'
+                    : 'Valor da parcela'
+                  : 'Valor'
             }
             value={amountStr}
             onChange={setAmountStr}
@@ -778,7 +867,7 @@ export function TransactionForm({
                           <button
                             key={opt.id}
                             type="button"
-                            onClick={() => setValueMode(opt.id)}
+                            onClick={() => changeValueMode(opt.id)}
                             aria-pressed={active}
                             className={`relative rounded-lg px-2 py-2 text-sm font-semibold transition active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                               active ? 'text-accent' : 'text-slate-500 hover:text-slate-700 dark:text-zinc-400 dark:hover:text-zinc-200'
@@ -868,24 +957,156 @@ export function TransactionForm({
             </div>
           )}
 
-          {/* Parcelas (despesa sem cartão, só na criação) */}
-          {!isEditing && type === 'despesa' && !isCardPurchase && (
-            <div>
-              <label htmlFor="tx-installments" className={labelCls}>
-                Parcelas
-              </label>
-              <input
-                id="tx-installments"
-                type="text"
-                inputMode="numeric"
-                value={installmentsStr}
-                onChange={(e) => setInstallmentsStr(e.target.value.replace(/[^\d]/g, ''))}
-                placeholder="1"
-                className={inputCls}
-              />
-              {installmentsN > 1 && base > 0 && (
-                <p className="mt-1.5 text-xs text-slate-500 dark:text-zinc-400">
-                  Serão geradas {installmentsN} parcelas mensais de {formatBRL(roundCents(base / installmentsN))}.
+          {/* Parcelamento (despesa sem cartão) — o mesmo bloco da compra
+              no cartão, com os rótulos adaptados. Na criação, Parcelado
+              mostra VOU DIGITAR / total / vezes / parcela inicial / prévia;
+              À vista gera 1 lançamento. Na edição de uma parcelada, o bloco
+              vem preenchido e vale para aquela parcela. */}
+          {showPlainBlock && (
+            <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-zinc-800 dark:bg-zinc-800/40">
+              <h3 className="text-sm font-bold text-slate-800 dark:text-zinc-100">Parcelamento</h3>
+
+              {/* Parcelado / À vista (só na criação) */}
+              {!isEditing && (
+                <div role="group" aria-label="Parcelado ou à vista" className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200/80 bg-white p-1 dark:border-zinc-700 dark:bg-zinc-900">
+                  {(
+                    [
+                      { id: 'parcelado', label: 'Parcelado' },
+                      { id: 'avista', label: 'À vista' },
+                    ] as const
+                  ).map((opt) => {
+                    const active = plainKind === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setPlainKind(opt.id)}
+                        aria-pressed={active}
+                        className={`relative rounded-lg px-2 py-2 text-sm font-semibold transition active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                          active ? 'text-accent' : 'text-slate-500 hover:text-slate-700 dark:text-zinc-400 dark:hover:text-zinc-200'
+                        }`}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="tx-plain-kind-pill"
+                            className="absolute inset-0 rounded-lg bg-accent-soft ring-1 ring-accent/30"
+                            transition={{ type: 'spring', stiffness: 500, damping: 38 }}
+                          />
+                        )}
+                        <span className="relative">{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {plainActive && (
+                <>
+                  {/* Vou digitar: total ou parcela */}
+                  <div>
+                    <span className={labelCls}>Vou digitar</span>
+                    <div role="group" aria-label="O que vai digitar" className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200/80 bg-white p-1 dark:border-zinc-700 dark:bg-zinc-900">
+                      {(
+                        [
+                          { id: 'total', label: 'Valor total' },
+                          { id: 'parcela', label: 'Valor da parcela' },
+                        ] as const
+                      ).map((opt) => {
+                        const active = valueMode === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => changeValueMode(opt.id)}
+                            aria-pressed={active}
+                            className={`relative rounded-lg px-2 py-2 text-sm font-semibold transition active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                              active ? 'text-accent' : 'text-slate-500 hover:text-slate-700 dark:text-zinc-400 dark:hover:text-zinc-200'
+                            }`}
+                          >
+                            {active && (
+                              <motion.span
+                                layoutId="tx-value-mode-pill"
+                                className="absolute inset-0 rounded-lg bg-accent-soft ring-1 ring-accent/30"
+                                transition={{ type: 'spring', stiffness: 500, damping: 38 }}
+                              />
+                            )}
+                            <span className="relative">{opt.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="mt-2 rounded-xl bg-white px-3 py-2.5 text-sm tabular-nums text-slate-700 ring-1 ring-slate-200/70 dark:bg-zinc-900 dark:text-zinc-200 dark:ring-zinc-700">
+                      {valueMode === 'total' ? 'Valor da parcela: ' : 'Valor total: '}
+                      <strong>{formatBRL(valueMode === 'total' ? plainParcela : plainTotal)}</strong>
+                      <span className="text-xs text-slate-400 dark:text-zinc-500"> · calculado automaticamente</span>
+                    </p>
+                  </div>
+
+                  {/* Em quantas vezes? */}
+                  <div>
+                    <label htmlFor="tx-installments" className={labelCls}>
+                      Em quantas vezes?
+                    </label>
+                    <input
+                      id="tx-installments"
+                      type="text"
+                      inputMode="numeric"
+                      value={installmentsStr}
+                      onChange={(e) => setInstallmentsStr(e.target.value.replace(/[^\d]/g, ''))}
+                      placeholder="1"
+                      className={inputCls}
+                    />
+                  </div>
+
+                  {/* Parcela atual */}
+                  <div>
+                    <label htmlFor="tx-first" className={labelCls}>
+                      Esta despesa é a parcela número __ de {installmentsN}
+                    </label>
+                    <input
+                      id="tx-first"
+                      type="text"
+                      inputMode="numeric"
+                      value={firstStr}
+                      onChange={(e) => setFirstStr(e.target.value.replace(/[^\d]/g, ''))}
+                      placeholder="1"
+                      className={inputCls}
+                    />
+                    <p className="mt-1.5 text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
+                      Se você comprou em {installmentsN}x e já pagou {firstN - 1}{' '}
+                      {firstN - 1 === 1 ? 'parcela' : 'parcelas'}, esta é a {firstN}ª — as próximas serão geradas a
+                      partir dela.
+                    </p>
+                  </div>
+
+                  {/* Prévia das parcelas */}
+                  {preview.length > 0 && (
+                    <div>
+                      <span className={labelCls}>Prévia das parcelas que serão geradas</span>
+                      <ul className="max-h-44 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200/80 bg-white dark:divide-zinc-800 dark:border-zinc-700 dark:bg-zinc-900">
+                        {preview.map((p) => (
+                          <li key={p.number} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+                            <span className="font-medium text-slate-700 dark:text-zinc-200">
+                              {p.number}ª de {p.total} · {formatDateBR(p.date)}
+                            </span>
+                            <span className="font-semibold tabular-nums text-slate-900 dark:text-white">
+                              {formatBRL(p.amount)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {isEditing && (
+                    <p className="text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
+                      As alterações valem para esta parcela; as outras parcelas do grupo não mudam.
+                    </p>
+                  )}
+                </>
+              )}
+              {!isEditing && !plainActive && (
+                <p className="text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
+                  À vista: será gerado 1 lançamento de {formatBRL(base)} na data informada, sem parcelas.
                 </p>
               )}
             </div>

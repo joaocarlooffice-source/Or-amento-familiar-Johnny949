@@ -4,7 +4,7 @@
 // decimal. Também concentra as conversões string → número do formulário
 // (o "bug do 1": campos numéricos são string e só viram número ao salvar).
 
-import { addMonthsISO } from './format';
+import { addMonthsISO } from './format.js';
 
 /** Aceita "1.234,56", "1234,56" ou "1234.56" (com ou sem "R$"). */
 export function parseAmount(raw: string): number {
@@ -143,4 +143,32 @@ export function buildInstallmentPreview(opts: {
     items.push({ number: n, total: count, amount: per, date: addMonthsISO(startDate, n - first) });
   }
   return items;
+}
+
+/**
+ * O que o usuário digita no formulário (VOU DIGITAR): o valor total ou o
+ * valor de cada parcela. Vale para a compra no cartão e para a despesa
+ * comum parcelada — é uma só preferência, guardada no aparelho para as
+ * próximas vezes. Padrão 'total'.
+ */
+export type TxValueMode = 'total' | 'parcela';
+
+const TX_VALUE_MODE_KEY = 'orcamento-familiar:tx-value-mode';
+
+export function loadTxValueMode(): TxValueMode {
+  try {
+    const raw = localStorage.getItem(TX_VALUE_MODE_KEY);
+    if (raw === 'total' || raw === 'parcela') return raw;
+  } catch {
+    // armazenamento indisponível — usa o padrão
+  }
+  return 'total';
+}
+
+export function saveTxValueMode(mode: TxValueMode): void {
+  try {
+    localStorage.setItem(TX_VALUE_MODE_KEY, mode);
+  } catch {
+    // armazenamento indisponível — a escolha só vale nesta sessão
+  }
 }
