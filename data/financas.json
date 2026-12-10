@@ -795,13 +795,13 @@
       "amount": 850,
       "type": "despesa",
       "categoryId": "mxcku32f-2xm1n30",
-      "owner": "eu",
+      "owner": "conjuge",
       "date": "2027-01-08",
       "status": "pendente",
       "account": "conta-corrente",
       "id": "mxgsxdtb-3dneg1o",
       "createdAt": "2026-12-10T00:11:12.814Z",
-      "updatedAt": "2026-12-10T10:40:36.009Z"
+      "updatedAt": "2026-12-10T10:44:46.773Z"
     },
     {
       "description": "Água",
