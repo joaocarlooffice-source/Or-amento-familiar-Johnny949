@@ -815,6 +815,19 @@
       "id": "mxgt25nd-7prvjsl",
       "createdAt": "2026-12-10T00:14:55.513Z",
       "updatedAt": "2026-12-10T00:14:55.513Z"
+    },
+    {
+      "description": "Energia",
+      "amount": 200,
+      "type": "despesa",
+      "categoryId": "mxcku32f-2xm1n30",
+      "owner": "eu",
+      "date": "2027-01-08",
+      "status": "pendente",
+      "account": "conta-corrente",
+      "id": "mxhfcl1t-3glhzic",
+      "createdAt": "2026-12-10T10:38:53.585Z",
+      "updatedAt": "2026-12-10T10:38:53.585Z"
     }
   ],
   "cards": [
