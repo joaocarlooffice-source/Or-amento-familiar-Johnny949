@@ -1491,12 +1491,6 @@
       "amount": 950
     },
     {
-      "categoryId": "mxcknd2e-s6i3djn",
-      "year": 2027,
-      "month": 3,
-      "amount": 950
-    },
-    {
       "categoryId": "mxcku32f-0fpd2l3",
       "year": 2027,
       "month": 2,
@@ -1591,6 +1585,12 @@
       "year": 2027,
       "month": 3,
       "amount": 439
+    },
+    {
+      "categoryId": "mxcknd2e-s6i3djn",
+      "year": 2027,
+      "month": 3,
+      "amount": 770
     }
   ],
   "householdName": "Nossa Família",
