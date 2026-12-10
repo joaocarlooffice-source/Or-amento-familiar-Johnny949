@@ -165,3 +165,122 @@ html.dark[data-accent='uva'] { --accent-deep: #d8b4fe; --accent-text: #c084fc; }
   .focus-border-accent:focus { border-color: var(--accent); }
   .focus-ring-accent:focus-visible { --tw-ring-color: var(--accent); }
 }
+
+/* ── Modo "Pretão fluorescente" ────────────────────────────────────────────
+   Fundo preto puro (#000000) com a cor de destaque em neon. O modo é um
+   modo escuro: o <html> carrega as classes `dark` E `pretao`, então todas
+   as variantes dark: do Tailwind continuam valendo e os sobrescritos
+   abaixo só trocam as superfícies neutras e o neon.
+
+   Superfícies (só neutros — as cores semânticas NÃO mudam):
+     página/sidebar/drawer  #000000   (dark:bg-[#09090B] e dark:bg-zinc-950)
+     cartões                #0A0A0C   (dark:bg-zinc-900, dark:bg-slate-900)
+     superfícies secundárias #101013  (dark:bg-zinc-800, dark:bg-slate-800)
+     hover                  #141417
+     trilho de toggle off   #1C1C1E   (dark:bg-zinc-700)
+   Bordas e divisórias: branco a 8% (14% no hover) — bem sutis, sem brilho.
+   Texto: principal #F4F4F5, secundário #A1A1AA (zinc-400), apoio #71717A.
+   Sem gradientes em lugar nenhum.
+
+   Neon: --accent/--accent-hover viram o tom fluorescente da cor escolhida
+   (tabela em src/lib/theme.ts — NEON_ACCENTS); --accent-deep e
+   --accent-text também são o neon (texto de destaque sobre preto precisa
+   do tom claro; o contraste está conferido em scripts/test-pretao.mjs).
+   Fundos suaves: 20%/12% de neon (mais visíveis que no escuro comum, para
+   o tingimento neon aparecer); borda tingida 50%.
+   Botões/FAB com fundo neon usam TEXTO PRETO (regra .bg-accent abaixo):
+   branco sobre neon não tem contraste suficiente para ler.
+
+   Estas regras ficam DEPOIS das regras dark: do arquivo e fora de @layer,
+   para vencerem em especificidade/ordem. Seletores com `dark\:` escapado
+   sobrescrevem as utilidades geradas pelo Tailwind. */
+
+/* Destaque em neon por cor (mesmos valores de NEON_ACCENTS em theme.ts). */
+html.pretao[data-accent='esmeralda'] { --accent: #00ffa3; --accent-hover: #00e08f; --accent-deep: #00ffa3; --accent-text: #00ffa3; }
+html.pretao[data-accent='indigo'] { --accent: #7c7cff; --accent-hover: #6d6de0; --accent-deep: #7c7cff; --accent-text: #7c7cff; }
+html.pretao[data-accent='violeta'] { --accent: #b18cff; --accent-hover: #9c7be0; --accent-deep: #b18cff; --accent-text: #b18cff; }
+html.pretao[data-accent='rosa'] { --accent: #ff5ca8; --accent-hover: #ff5194; --accent-deep: #ff5ca8; --accent-text: #ff5ca8; }
+html.pretao[data-accent='ambar'] { --accent: #ffb020; --accent-hover: #ff9b1c; --accent-deep: #ffb020; --accent-text: #ffb020; }
+html.pretao[data-accent='ceu'] { --accent: #00cfff; --accent-hover: #00b6e0; --accent-deep: #00cfff; --accent-text: #00cfff; }
+html.pretao[data-accent='coral'] { --accent: #ff7a1a; --accent-hover: #ff6b17; --accent-deep: #ff7a1a; --accent-text: #ff7a1a; }
+html.pretao[data-accent='turquesa'] { --accent: #00f0c8; --accent-hover: #00d3b0; --accent-deep: #00f0c8; --accent-text: #00f0c8; }
+html.pretao[data-accent='lima'] { --accent: #bfff00; --accent-hover: #a8ff00; --accent-deep: #bfff00; --accent-text: #bfff00; }
+html.pretao[data-accent='azul'] { --accent: #2e7dff; --accent-hover: #4d8dff; --accent-deep: #2e7dff; --accent-text: #2e7dff; }
+html.pretao[data-accent='rubi'] { --accent: #ff2d55; --accent-hover: #ff284b; --accent-deep: #ff2d55; --accent-text: #ff2d55; }
+html.pretao[data-accent='uva'] { --accent: #d946ef; --accent-hover: #bf3ed2; --accent-deep: #d946ef; --accent-text: #d946ef; }
+
+/* Tons derivados no pretão (mais tingimento que no escuro comum). */
+html.pretao {
+  --accent-soft: color-mix(in srgb, var(--accent) 20%, transparent);
+  --accent-softer: color-mix(in srgb, var(--accent) 12%, transparent);
+  --accent-border: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+
+/* Fundo da página e do topo (valores arbitrários do AppShell). */
+html.pretao .dark\:bg-\[\#09090B\] { background-color: #000000; }
+html.pretao .dark\:bg-\[\#09090B\]\/85 { background-color: rgb(0 0 0 / 0.85); }
+
+/* Superfícies: cartões, sidebar/drawer, painéis e fundos secundários. */
+html.pretao .dark\:bg-zinc-950 { background-color: #000000; }
+html.pretao .dark\:bg-zinc-900 { background-color: #0a0a0c; }
+html.pretao .dark\:bg-zinc-900\/40 { background-color: rgb(10 10 12 / 0.4); }
+html.pretao .dark\:bg-zinc-900\/60 { background-color: rgb(10 10 12 / 0.6); }
+html.pretao .dark\:bg-zinc-900\/95 { background-color: rgb(10 10 12 / 0.95); }
+html.pretao .dark\:bg-zinc-800 { background-color: #101013; }
+html.pretao .dark\:bg-zinc-800\/40 { background-color: rgb(16 16 19 / 0.4); }
+html.pretao .dark\:bg-zinc-800\/50 { background-color: rgb(16 16 19 / 0.5); }
+html.pretao .dark\:bg-zinc-800\/60 { background-color: rgb(16 16 19 / 0.6); }
+html.pretao .dark\:bg-zinc-800\/70 { background-color: rgb(16 16 19 / 0.7); }
+html.pretao .dark\:bg-slate-900 { background-color: #0a0a0c; }
+html.pretao .dark\:bg-slate-800 { background-color: #101013; }
+html.pretao .dark\:bg-slate-800\/60 { background-color: rgb(16 16 19 / 0.6); }
+html.pretao .dark\:bg-slate-800\/80 { background-color: rgb(16 16 19 / 0.8); }
+html.pretao .dark\:bg-zinc-700 { background-color: #1c1c1e; }
+html.pretao .dark\:bg-zinc-600 { background-color: #26262a; }
+
+/* Hover das superfícies. */
+html.pretao .dark\:hover\:bg-zinc-800:hover { background-color: #141417; }
+html.pretao .dark\:hover\:bg-zinc-800\/40:hover { background-color: rgb(20 20 23 / 0.4); }
+html.pretao .dark\:hover\:bg-zinc-800\/70:hover { background-color: rgb(20 20 23 / 0.7); }
+html.pretao .dark\:hover\:bg-zinc-700:hover { background-color: #1e1e22; }
+html.pretao .dark\:hover\:bg-slate-800:hover { background-color: #141417; }
+html.pretao .dark\:hover\:bg-slate-800\/40:hover { background-color: rgb(20 20 23 / 0.4); }
+
+/* Bordas e divisórias: branco a 8% (14% no hover). */
+html.pretao .dark\:border-zinc-800,
+html.pretao .dark\:border-zinc-700,
+html.pretao .dark\:border-slate-700,
+html.pretao .dark\:border-slate-800,
+html.pretao .dark\:border-zinc-800\/60,
+html.pretao .dark\:border-zinc-800\/70 { border-color: rgb(255 255 255 / 0.08); }
+html.pretao .dark\:divide-zinc-800 > :not([hidden]) ~ :not([hidden]),
+html.pretao .dark\:divide-slate-800 > :not([hidden]) ~ :not([hidden]) { border-color: rgb(255 255 255 / 0.08); }
+html.pretao .dark\:hover\:border-zinc-700:hover { border-color: rgb(255 255 255 / 0.14); }
+html.pretao .dark\:ring-zinc-700 { --tw-ring-color: rgb(255 255 255 / 0.14); }
+
+/* Texto neutro no pretão. */
+html.pretao .dark\:text-zinc-100,
+html.pretao .dark\:text-slate-100 { color: #f4f4f5; }
+html.pretao .dark\:text-zinc-200 { color: #e4e4e7; }
+html.pretao .dark\:text-zinc-300,
+html.pretao .dark\:text-slate-300 { color: #d4d4d8; }
+html.pretao .dark\:text-zinc-400,
+html.pretao .dark\:text-slate-400 { color: #a1a1aa; }
+html.pretao .dark\:text-zinc-500,
+html.pretao .dark\:text-slate-500 { color: #71717a; }
+html.pretao .dark\:text-slate-600 { color: #52525b; }
+html.pretao .dark\:hover\:text-zinc-200:hover,
+html.pretao .dark\:hover\:text-slate-200:hover { color: #e4e4e7; }
+html.pretao .dark\:hover\:text-zinc-300:hover { color: #d4d4d8; }
+html.pretao .dark\:placeholder\:text-zinc-600::placeholder { color: #52525b; }
+html.pretao .dark\:decoration-zinc-600 { text-decoration-color: #52525b; }
+
+/* Anel de foco sobre preto. */
+html.pretao .dark\:focus-visible\:ring-offset-zinc-900:focus-visible,
+html.pretao .dark\:focus-visible\:ring-offset-zinc-950:focus-visible { --tw-ring-offset-color: #000000; }
+
+/* Texto preto sobre fundo neon (botões primários, FAB, toggles, logo). */
+html.pretao .bg-accent { color: #000000; }
+
+/* Barra de rolagem no pretão. */
+html.pretao ::-webkit-scrollbar-thumb { background: #26262a; }

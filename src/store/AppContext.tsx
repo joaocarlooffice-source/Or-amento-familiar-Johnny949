@@ -24,13 +24,13 @@ import {
 import { addMonthsISO, uid } from '../lib/format';
 import { applyAccent, applyThemeColor, loadAccent, type AccentId } from '../lib/theme';
 
-export type ThemeMode = 'claro' | 'escuro' | 'sistema';
+export type ThemeMode = 'claro' | 'escuro' | 'sistema' | 'pretao';
 
 /** Lê o modo salvo; migra o formato antigo ('dark'/'light'). */
 function loadThemeMode(): ThemeMode {
   try {
     const raw = localStorage.getItem('orcamento-familiar:theme');
-    if (raw === 'claro' || raw === 'escuro' || raw === 'sistema') return raw;
+    if (raw === 'claro' || raw === 'escuro' || raw === 'sistema' || raw === 'pretao') return raw;
     if (raw === 'dark') return 'escuro';
     if (raw === 'light') return 'claro';
   } catch {
@@ -300,7 +300,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-color-scheme: dark)').matches,
   );
-  const dark = themeMode === 'escuro' || (themeMode === 'sistema' && systemDark);
+  // Pretão é um modo escuro (as variantes dark: do Tailwind valem) com a
+  // classe extra `pretao` no <html> para os sobrescritos de fundo preto
+  // puro e neon em index.css. Trocar de modo não muda a cor escolhida.
+  const pretao = themeMode === 'pretao';
+  const dark = themeMode === 'escuro' || pretao || (themeMode === 'sistema' && systemDark);
   const [accent, setAccentState] = useState<AccentId>(loadAccent);
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
   const [quickOpen, setQuickOpenState] = useState(false);
@@ -364,10 +368,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
+    document.documentElement.classList.toggle('pretao', pretao);
     // Barras do sistema (PWA): seguem o modo claro/escuro, não o verde fixo.
-    applyThemeColor(dark);
+    // No pretão a barra do topo é preta (#000000, da cor do fundo).
+    applyThemeColor(dark, accent, pretao);
     try { localStorage.setItem('orcamento-familiar:theme', themeMode); } catch { /* noop */ }
-  }, [dark, themeMode]);
+  }, [dark, pretao, themeMode, accent]);
 
   // Cor de destaque: aplica no <html> (data-accent) sempre que muda.
   useEffect(() => { applyAccent(accent); }, [accent]);
@@ -710,7 +716,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const setThemeMode = useCallback((m: ThemeMode) => setThemeModeState(m), []);
   const toggleDark = useCallback(
-    () => setThemeModeState((cur) => (cur === 'escuro' || (cur === 'sistema' && systemDark) ? 'claro' : 'escuro')),
+    () =>
+      setThemeModeState((cur) =>
+        cur === 'pretao'
+          ? 'claro' // sair do pretão pelo atalho rápido volta para o claro
+          : cur === 'escuro' || (cur === 'sistema' && systemDark)
+            ? 'claro'
+            : 'escuro',
+      ),
     [systemDark],
   );
   const setAccent = useCallback((a: AccentId) => setAccentState(a), []);

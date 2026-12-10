@@ -32,7 +32,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../store/AppContext';
 import { useGithubSync } from '../../lib/github-sync-contract';
-import { ACCENTS, syncThemeColor } from '../../lib/theme';
+import { ACCENTS, NEON_ACCENTS, syncThemeColor } from '../../lib/theme';
 import { SyncStatusPill } from '../SyncStatusPill';
 import { QuickAddMenu, type QuickAddAnchor, type QuickAddChoice } from '../QuickAddMenu';
 import type { PageKey } from '../../types';
@@ -116,7 +116,7 @@ const DRAWER_SECTIONS: DrawerSection[] = [
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { state, page, setPage, privacy, togglePrivacy, dark, toggleDark, openQuickAdd, accent, setAccent } =
+  const { state, page, setPage, privacy, togglePrivacy, dark, toggleDark, themeMode, openQuickAdd, accent, setAccent } =
     useApp();
   const { syncStatus, syncNow } = useGithubSync();
   const [collapsed, setCollapsed] = useState(false);
@@ -354,9 +354,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                             className={`flex h-8 w-8 items-center justify-center rounded-full transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-900 ${
                               accent === a.id ? 'ring-2 ring-slate-800 ring-offset-2 dark:ring-zinc-100' : ''
                             }`}
-                            style={{ backgroundColor: a.main }}
+                            // No pretão a bolinha mostra o neon que vai valer.
+                            style={{ backgroundColor: themeMode === 'pretao' ? NEON_ACCENTS[a.id].main : a.main }}
                           >
-                            {accent === a.id && <Check className="h-4 w-4 text-white" strokeWidth={3} />}
+                            {accent === a.id && (
+                              <Check className={`h-4 w-4 ${themeMode === 'pretao' ? 'text-black' : 'text-white'}`} strokeWidth={3} />
+                            )}
                           </button>
                         ))}
                       </div>

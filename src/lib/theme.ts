@@ -113,6 +113,41 @@ export const ACCENTS: AccentOption[] = [
 export const ACCENT_KEY = 'orcamento-familiar:accent';
 export const DEFAULT_ACCENT: AccentId = 'esmeralda';
 
+// ── Versão fluorescente de cada destaque (modo "Pretão fluorescente") ────
+// No pretão o fundo é preto puro e a cor escolhida vira neon: mais clara e
+// mais saturada que o tom normal, para "acender" sobre o preto como na
+// referência de fintech que o usuário mandou. Os valores foram conferidos
+// por contraste (scripts/test-pretao.mjs): cada neon tem ≥ 4,5:1 sobre
+// #000000 (texto de destaque) e ≥ 4,5:1 com texto PRETO sobre ele (o botão
+// primário usa texto preto no pretão, porque branco sobre neon não lê).
+// hover = neon escurecido ~12% (mesma regra do darken() abaixo).
+export interface NeonScale {
+  /** Neon principal — botões, FAB, toggles, textos de destaque. */
+  main: string;
+  /** Hover do neon. */
+  hover: string;
+}
+
+export const NEON_ACCENTS: Record<AccentId, NeonScale> = {
+  esmeralda: { main: '#00ffa3', hover: '#00e08f' },
+  indigo: { main: '#7c7cff', hover: '#6d6de0' },
+  violeta: { main: '#b18cff', hover: '#9c7be0' },
+  rosa: { main: '#ff5ca8', hover: '#ff5194' },
+  ambar: { main: '#ffb020', hover: '#ff9b1c' },
+  ceu: { main: '#00cfff', hover: '#00b6e0' },
+  coral: { main: '#ff7a1a', hover: '#ff6b17' },
+  turquesa: { main: '#00f0c8', hover: '#00d3b0' },
+  lima: { main: '#bfff00', hover: '#a8ff00' },
+  azul: { main: '#2e7dff', hover: '#4d8dff' }, // hover CLAREADO (não escurecido): o hover escuro ficava com 4,40:1 com texto preto; clarear devolve o contraste e dá mais brilho no pretão
+  rubi: { main: '#ff2d55', hover: '#ff284b' },
+  uva: { main: '#d946ef', hover: '#bf3ed2' },
+};
+
+/** Tom fluorescente da cor escolhida (main + hover). */
+export function neonFor(id: AccentId): NeonScale {
+  return NEON_ACCENTS[id] ?? NEON_ACCENTS[DEFAULT_ACCENT];
+}
+
 export function isAccentId(value: unknown): value is AccentId {
   return typeof value === 'string' && ACCENTS.some((a) => a.id === value);
 }
@@ -152,8 +187,10 @@ export function applyAccent(id: AccentId): void {
 // revisitar (não há como ter dois theme_color no manifest).
 //
 // No modo escuro o <meta> é escurecido ~35% em direção ao preto, para os
-// ícones do sistema continuarem legíveis. As cores semânticas (verde
-// receita, rosa despesa) NÃO mudam: isto aqui é só o cromo do sistema.
+// ícones do sistema continuarem legíveis. No modo PRETÃO o <meta> é preto
+// puro (#000000): a barra de STATUS (topo) fica da cor do fundo da página,
+// como se fosse transparente. As cores semânticas (verde receita, rosa
+// despesa) NÃO mudam: isto aqui é só o cromo do sistema.
 //
 // Atenção: o manifest só é relido na INSTALAÇÃO do PWA. O <meta> muda em
 // tempo real no navegador, mas o app já instalado só pega o theme_color
@@ -171,8 +208,9 @@ export function darken(hex: string, pct: number): string {
   return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')}`;
 }
 
-/** Cor da barra do sistema para um destaque e um modo. */
-export function themeColorFor(accent: AccentId, dark: boolean): string {
+/** Cor da barra do sistema para um destaque e um modo. No pretão é preto puro. */
+export function themeColorFor(accent: AccentId, dark: boolean, pretao = false): string {
+  if (pretao) return '#000000';
   const main = ACCENTS.find((a) => a.id === accent)?.main ?? ACCENTS[0].main;
   return dark ? darken(main, 0.35) : main;
 }
@@ -195,17 +233,19 @@ function setThemeColorMeta(color: string): void {
 // dizer o destaque (não podemos mexer nele), então guardamos aqui o
 // destaque da última sincronização feita pelo AppShell.
 let lastAccent: AccentId = DEFAULT_ACCENT;
+let lastPretao = false;
 
 /** Sincroniza o <meta name="theme-color"> com destaque + modo atuais. */
-export function syncThemeColor(accent: AccentId, dark: boolean): void {
+export function syncThemeColor(accent: AccentId, dark: boolean, pretao = false): void {
   lastAccent = accent;
-  setThemeColorMeta(themeColorFor(accent, dark));
+  lastPretao = pretao;
+  setThemeColorMeta(themeColorFor(accent, dark, pretao));
 }
 
 /**
  * Compat: AppContext chama applyThemeColor(dark) quando o modo muda.
  * Sem destaque informado, usa o último destaque sincronizado.
  */
-export function applyThemeColor(dark: boolean, accent: AccentId = lastAccent): void {
-  syncThemeColor(accent, dark);
+export function applyThemeColor(dark: boolean, accent: AccentId = lastAccent, pretao = lastPretao): void {
+  syncThemeColor(accent, dark, pretao);
 }

@@ -23,9 +23,10 @@ import {
   Trash2,
   Upload,
   Users,
+  Zap,
 } from 'lucide-react';
 import { useApp, transactionsToCSV, type ThemeMode } from '../store/AppContext';
-import { ACCENTS } from '../lib/theme';
+import { ACCENTS, NEON_ACCENTS } from '../lib/theme';
 import { useGithubSync } from '../lib/github-sync-contract';
 import {
   buildConfigLink,
@@ -399,7 +400,7 @@ export function Config() {
         <SectionTitle
           icon={Palette}
           title="Tema e cores"
-          description="Escolha o modo claro, escuro ou automático e a cor de destaque do app. A mudança é imediata e vale para este aparelho."
+          description="Escolha o modo claro, escuro, automático ou o Pretão fluorescente, e a cor de destaque do app. A mudança é imediata e vale para este aparelho."
         />
         <div>
           <h3 className="mb-2 text-sm font-semibold text-slate-700 dark:text-zinc-200">Modo</h3>
@@ -409,6 +410,7 @@ export function Config() {
                 { id: 'claro', label: 'Claro', icon: Sun },
                 { id: 'escuro', label: 'Escuro', icon: Moon },
                 { id: 'sistema', label: 'Sistema', icon: Settings },
+                { id: 'pretao', label: 'Pretão fluorescente', icon: Zap },
               ] as { id: ThemeMode; label: string; icon: typeof Sun }[]
             ).map(({ id, label, icon: Icon }) => (
               <button
@@ -431,7 +433,9 @@ export function Config() {
               ? 'Segue o modo do aparelho automaticamente (claro de dia, escuro à noite).'
               : themeMode === 'escuro'
                 ? 'Modo escuro ativo neste aparelho.'
-                : 'Modo claro ativo neste aparelho.'}
+                : themeMode === 'pretao'
+                  ? 'Pretão fluorescente: fundo preto total e a cor de destaque em neon. Troque a cor abaixo para mudar o fluorescente — o resto continua escuro.'
+                  : 'Modo claro ativo neste aparelho.'}
           </p>
         </div>
         <div>
@@ -439,6 +443,9 @@ export function Config() {
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6" role="group" aria-label="Cor de destaque">
             {ACCENTS.map((a) => {
               const selected = accent === a.id;
+              // No pretão a cor é renderizada como neon — a bolinha mostra o
+              // fluorescente que vai valer, não o tom normal.
+              const preview = themeMode === 'pretao' ? NEON_ACCENTS[a.id].main : a.main;
               return (
                 <button
                   key={a.id}
@@ -453,10 +460,10 @@ export function Config() {
                   }`}
                 >
                   <span
-                    className={`flex h-9 w-9 items-center justify-center rounded-full text-white ${
-                      selected ? 'ring-2 ring-slate-800 ring-offset-2 dark:ring-zinc-100' : ''
-                    }`}
-                    style={{ backgroundColor: a.main }}
+                    className={`flex h-9 w-9 items-center justify-center rounded-full ${
+                      themeMode === 'pretao' ? 'text-black' : 'text-white'
+                    } ${selected ? 'ring-2 ring-slate-800 ring-offset-2 dark:ring-zinc-100' : ''}`}
+                    style={{ backgroundColor: preview }}
                     aria-hidden
                   >
                     {selected && <Check className="h-4 w-4" strokeWidth={3} />}
@@ -471,6 +478,8 @@ export function Config() {
           <p className="mt-1.5 text-xs text-slate-500 dark:text-zinc-400">
             12 cores — a escolhida tinge botões, menus, gráficos e destaques em tons derivados dela. Receitas
             continuam verdes e despesas rosas.
+            {themeMode === 'pretao' &&
+              ' No Pretão fluorescente a cor vira neon sobre o fundo preto — troque a cor e o fluorescente muda na hora.'}
           </p>
         </div>
         <div className="border-t border-slate-100 pt-4 dark:border-zinc-800">
