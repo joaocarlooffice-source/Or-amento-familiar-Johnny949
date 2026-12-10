@@ -23,6 +23,7 @@ import {
 } from '../lib/github-sync';
 import { addMonthsISO, uid } from '../lib/format';
 import { applyAccent, applyThemeColor, loadAccent, type AccentId } from '../lib/theme';
+import { loadResumoChartColors, saveResumoChartColors, type ResumoChartColors } from '../lib/resumo-chart';
 
 export type ThemeMode = 'claro' | 'escuro' | 'sistema' | 'pretao';
 
@@ -251,6 +252,9 @@ interface AppContextValue {
   setThemeMode: (m: ThemeMode) => void;
   accent: AccentId;
   setAccent: (a: AccentId) => void;
+  /** Cores do gráfico do Resumo (tema ou neon) — só local, por aparelho. */
+  chartColors: ResumoChartColors;
+  setChartColors: (c: ResumoChartColors) => void;
   toast: (t: Omit<ToastMsg, 'id'>) => void;
   toasts: ToastMsg[];
   dismissToast: (id: string) => void;
@@ -306,6 +310,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const pretao = themeMode === 'pretao';
   const dark = themeMode === 'escuro' || pretao || (themeMode === 'sistema' && systemDark);
   const [accent, setAccentState] = useState<AccentId>(loadAccent);
+  // Cores do gráfico do Resumo: seguem o mesmo padrão do accent — estado
+  // no contexto (reage em todas as páginas) com persistência local.
+  const [chartColors, setChartColorsState] = useState<ResumoChartColors>(loadResumoChartColors);
+  useEffect(() => {
+    saveResumoChartColors(chartColors);
+  }, [chartColors]);
+  const setChartColors = useCallback((c: ResumoChartColors) => setChartColorsState(c), []);
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
   const [quickOpen, setQuickOpenState] = useState(false);
   const [quickPreset, setQuickPreset] = useState<{ defaultType?: TxType; defaultCardId?: string } | null>(null);
@@ -734,13 +745,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     dark, toggleDark,
     themeMode, setThemeMode,
     accent, setAccent,
+    chartColors, setChartColors,
     toast, toasts, dismissToast: (id) => setToasts((prev) => prev.filter((x) => x.id !== id)),
     quickOpen, setQuickOpen, quickPreset, openQuickAdd, editingTx, setEditingTx,
     syncStatus, syncError, githubConfig, githubRepoPrivate,
     syncNow, saveGithubConfig, clearGithubConfig,
     conflict, resolveConflict,
     dismissGithubSetup, showGithubSetup, setShowGithubSetup,
-  }), [state, page, privacy, dark, toggleDark, themeMode, setThemeMode, accent, setAccent, toast, toasts, quickOpen, setQuickOpen, quickPreset, openQuickAdd, editingTx,
+  }), [state, page, privacy, dark, toggleDark, themeMode, setThemeMode, accent, setAccent, chartColors, setChartColors, toast, toasts, quickOpen, setQuickOpen, quickPreset, openQuickAdd, editingTx,
     syncStatus, syncError, githubConfig, githubRepoPrivate,
     syncNow, saveGithubConfig, clearGithubConfig, conflict, resolveConflict,
     dismissGithubSetup, showGithubSetup]);

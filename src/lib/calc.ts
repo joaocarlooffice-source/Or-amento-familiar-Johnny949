@@ -49,6 +49,56 @@ export function summarizeMonth(
   return { year, month, receitas, despesasFixas: fixas, cartoes, eventuais, despesas, saldoMes: receitas - despesas };
 }
 
+export interface MonthSplit extends MonthSummary {
+  /** Só status 'pago' (efetivado) no mês. */
+  receitasRealizado: number;
+  despesasRealizado: number;
+  /** Pendente + atrasado no mês (entram no total, mas ainda não foram efetivados). */
+  receitasPrevisto: number;
+  despesasPrevisto: number;
+  /** Saldo do mês só com o realizado (receitas pagas − despesas pagas). */
+  saldoRealizado: number;
+}
+
+/**
+ * Resumo do mês com o realizado/previsto separados — é a base da previsão
+ * do Dashboard: o cartão mostra o total, mas deixa claro quanto já foi
+ * pago e quanto ainda está pendente. Mesma regra de totais do
+ * summarizeMonth (transferências e ignorados fora, salvo includeIgnored).
+ */
+export function summarizeMonthSplit(
+  state: AppState,
+  year: number,
+  month: number,
+  opts?: { includeIgnored?: boolean },
+): MonthSplit {
+  const base = summarizeMonth(state, year, month, opts);
+  const txs = monthTransactions(state, year, month);
+  let receitasRealizado = 0;
+  let receitasPrevisto = 0;
+  let despesasRealizado = 0;
+  let despesasPrevisto = 0;
+  for (const t of txs) {
+    if (t.type === 'transferencia' || (!opts?.includeIgnored && t.ignored)) continue;
+    const realizado = t.status === 'pago';
+    if (t.type === 'receita') {
+      if (realizado) receitasRealizado += t.amount;
+      else receitasPrevisto += t.amount;
+    } else {
+      if (realizado) despesasRealizado += t.amount;
+      else despesasPrevisto += t.amount;
+    }
+  }
+  return {
+    ...base,
+    receitasRealizado,
+    receitasPrevisto,
+    despesasRealizado,
+    despesasPrevisto,
+    saldoRealizado: receitasRealizado - despesasRealizado,
+  };
+}
+
 /** Saldo acumulado até o fim de (year, month), partindo do saldo inicial. */
 export function accumulatedBalance(
   state: AppState,

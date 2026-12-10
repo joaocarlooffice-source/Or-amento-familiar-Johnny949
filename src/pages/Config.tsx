@@ -21,12 +21,14 @@ import {
   Sun,
   Tags,
   Trash2,
+  TrendingUp,
   Upload,
   Users,
   Zap,
 } from 'lucide-react';
 import { useApp, transactionsToCSV, type ThemeMode } from '../store/AppContext';
 import { ACCENTS, NEON_ACCENTS } from '../lib/theme';
+import type { ResumoChartColors } from '../lib/resumo-chart';
 import { useGithubSync } from '../lib/github-sync-contract';
 import {
   buildConfigLink,
@@ -99,7 +101,7 @@ function SectionTitle({ icon: Icon, title, description }: { icon: typeof Users; 
 }
 
 export function Config() {
-  const { state, dispatch, toast, themeMode, setThemeMode, accent, setAccent, setPage } = useApp();
+  const { state, dispatch, toast, themeMode, setThemeMode, accent, setAccent, chartColors, setChartColors, setPage } = useApp();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const shareFileInputRef = useRef<HTMLInputElement>(null);
   const [sharePreview, setSharePreview] = useState<ParsedShare | null>(null);
@@ -521,6 +523,60 @@ export function Config() {
               />
             </span>
           </button>
+        </div>
+      </Card>
+
+      {/* (a0b) Gráfico do Resumo */}
+      <Card className="space-y-4 p-4 sm:p-5">
+        <SectionTitle
+          icon={TrendingUp}
+          title="Gráfico do Resumo"
+          description="Cores do gráfico de evolução da tela inicial (Resumo). A mudança é imediata e vale para este aparelho."
+        />
+        <div>
+          <h3 className="mb-2 text-sm font-semibold text-slate-700 dark:text-zinc-200">Cores do gráfico</h3>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Cores do gráfico do resumo">
+            {(
+              [
+                {
+                  id: 'tema',
+                  label: 'Seguir o tema',
+                  dots: ['#10b981', '#f472b6'],
+                },
+                {
+                  id: 'neon',
+                  label: 'Neon — vermelho e verde',
+                  dots: ['#00e676', '#ff1744'],
+                },
+              ] as { id: ResumoChartColors; label: string; dots: string[] }[]
+            ).map(({ id, label, dots }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setChartColors(id)}
+                aria-pressed={chartColors === id}
+                className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                  chartColors === id
+                    ? 'border-accent-tint bg-accent-soft text-accent-deep'
+                    : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800'
+                }`}
+              >
+                <span className="flex items-center gap-1" aria-hidden>
+                  {dots.map((color) => (
+                    <span key={color} className="h-3.5 w-3.5 rounded-full" style={{ backgroundColor: color }} />
+                  ))}
+                </span>
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1.5 text-xs text-slate-500 dark:text-zinc-400">
+            {chartColors === 'tema'
+              ? 'O gráfico usa as cores do tema vigente (receitas verdes, despesas rosas, saldo na cor de destaque).'
+              : 'O gráfico usa vermelho vivo para despesas e verde vivo para receitas, em qualquer tema.'}{' '}
+            A escolha vale para o gráfico do Resumo em todos os tipos de gráfico. O tipo de gráfico (área,
+            linha, rosca…) é trocado no próprio Resumo e fica salvo neste aparelho.
+          </p>
         </div>
       </Card>
 

@@ -45,9 +45,11 @@ import {
   plannedAmount,
   spentByCategory,
   summarizeMonth,
+  summarizeMonthSplit,
   totalReserva,
   yearSummaries,
 } from '../lib/calc';
+import { ResumoChart } from '../components/ResumoChart';
 import { cardDetail, DETAIL_PAGE, type DetailKind } from '../lib/dashboard-detail';
 import { cardsSummary } from '../lib/cards-summary';
 import { setTxMonthInitial } from '../lib/txmonth-handoff';
@@ -246,6 +248,34 @@ export function Dashboard() {
     const raw = accumulatedBalance(state, year, month, { includeIgnored: resumoConfig.includeIgnorados });
     return resumoConfig.includeOpeningBalance ? raw : raw - state.openingBalance;
   }, [state, year, month, resumoConfig.includeIgnorados, resumoConfig.includeOpeningBalance]);
+
+  // ── Previsão do mês (realizado x previsto) ──────────────────────────
+  // "Realizado" = só status pago; "previsto" = pendente + atrasado (ainda
+  // não efetivados). O cartão mostra o total, mas deixa claro quanto já
+  // foi pago e quanto falta — em meses futuros tudo é previsto.
+  const split = useMemo(
+    () => summarizeMonthSplit(state, year, month, { includeIgnored: resumoConfig.includeIgnorados }),
+    [state, year, month, resumoConfig.includeIgnorados],
+  );
+  // Previsão de fechamento do mês: saldo acumulado até o mês anterior +
+  // o total deste mês (realizado + previsto). É o saldo em que o mês deve
+  // fechar se tudo o que está pendente se confirmar.
+  const fechamentoPrevisto = useMemo(() => {
+    const prevYear = month === 1 ? year - 1 : year;
+    const prevMonth = month === 1 ? 12 : month - 1;
+    const accPrev = accumulatedBalance(state, prevYear, prevMonth, {
+      includeIgnored: resumoConfig.includeIgnorados,
+    });
+    const base = resumoConfig.includeOpeningBalance ? accPrev : accPrev - state.openingBalance;
+    return base + summary.saldoMes;
+  }, [
+    state,
+    year,
+    month,
+    resumoConfig.includeIgnorados,
+    resumoConfig.includeOpeningBalance,
+    summary.saldoMes,
+  ]);
   const reserva = useMemo(() => totalReserva(state), [state]);
   const byCategory = useMemo(() => spentByCategory(state, year, month), [state, year, month]);
   const txs = useMemo(() => {
@@ -332,6 +362,21 @@ export function Dashboard() {
           <span className="block truncate text-[11px] text-slate-400">
             {receitasCount} {receitasCount === 1 ? 'lançamento' : 'lançamentos'}
           </span>
+          <span className="block truncate text-[11px]">
+            <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+              <Money value={split.receitasRealizado} /> recebidos
+            </span>
+            {split.receitasPrevisto > 0 ? (
+              <>
+                {' · '}
+                <span className="font-semibold text-amber-600 dark:text-amber-400">
+                  <Money value={split.receitasPrevisto} /> a receber
+                </span>
+              </>
+            ) : (
+              ' · tudo recebido'
+            )}
+          </span>
           <span className="mt-0.5 block text-[11px] font-semibold text-accent">Ver origem ›</span>
         </button>
       );
@@ -350,6 +395,21 @@ export function Dashboard() {
           </span>
           <span className="mt-0.5 block truncate text-base font-bold text-rose-600 tabular-nums sm:text-lg dark:text-rose-400">
             <Money value={summary.despesas} />
+          </span>
+          <span className="block truncate text-[11px]">
+            <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+              <Money value={split.despesasRealizado} /> pagos
+            </span>
+            {split.despesasPrevisto > 0 ? (
+              <>
+                {' · '}
+                <span className="font-semibold text-amber-600 dark:text-amber-400">
+                  <Money value={split.despesasPrevisto} /> a pagar
+                </span>
+              </>
+            ) : (
+              ' · tudo pago'
+            )}
           </span>
           <span className="block truncate text-[11px] text-slate-400">
             {summary.receitas > 0 ? `${Math.round(compromisso * 100)}% da renda` : 'Sem receitas no mês'}
@@ -371,10 +431,16 @@ export function Dashboard() {
         </span>
         <span
           className={`mt-0.5 block truncate text-base font-bold tabular-nums sm:text-lg ${
-            summary.saldoMes >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+            split.saldoRealizado >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
           }`}
         >
-          <Money value={summary.saldoMes} />
+          <Money value={split.saldoRealizado} />
+        </span>
+        <span className="block truncate text-[11px] text-slate-400">
+          Realizado · previsão de fechamento:{' '}
+          <span className="font-semibold text-slate-600 dark:text-zinc-300">
+            <Money value={fechamentoPrevisto} />
+          </span>
         </span>
         <span className="block truncate text-[11px] text-slate-400">
           {summary.saldoMes >= 0 ? 'Sobrou no mês' : 'Gastou mais do que entrou'}
@@ -605,6 +671,13 @@ export function Dashboard() {
           <Settings2 className="h-3.5 w-3.5" /> Configurar visão geral
         </button>
       </div>
+
+      {/* ── Evolução — receitas e despesas ─────────────────────
+          Gráfico do Resumo: realizado x previsto, dos últimos meses
+          até os próximos lançamentos. O tipo é trocado no próprio
+          gráfico e fica salvo neste aparelho; as cores seguem a
+          configuração "Gráfico do Resumo" (tema ou neon). */}
+      <ResumoChart />
 
       {/* ── Alerta de pendentes ──────────────────────────────────
           Só aparece quando há despesas pendentes no mês exibido.
