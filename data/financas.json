@@ -828,6 +828,19 @@
       "id": "mxhfcl1t-3glhzic",
       "createdAt": "2026-12-10T10:38:53.585Z",
       "updatedAt": "2026-12-10T10:38:53.585Z"
+    },
+    {
+      "description": "Internet",
+      "amount": 107.9,
+      "type": "despesa",
+      "categoryId": "mxcku32f-obolwub",
+      "owner": "eu",
+      "date": "2027-01-08",
+      "status": "pendente",
+      "account": "conta-corrente",
+      "id": "mxhfdpkm-2h5qwon",
+      "createdAt": "2026-12-10T10:39:46.102Z",
+      "updatedAt": "2026-12-10T10:39:46.102Z"
     }
   ],
   "cards": [
