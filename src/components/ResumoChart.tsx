@@ -297,6 +297,47 @@ function ChartOptionsMenu({
   );
 }
 
+/** Conteúdo do tooltip do gráfico do Resumo: segue o tema do app — fundo
+ * claro no tema claro e fundo escuro (igual ao dos painéis do app) no
+ * tema escuro/Pretão. Nunca usa o fundo branco fixo do tooltip padrão
+ * do recharts. As cores das séries (bolinhas) continuam as do gráfico. */
+function ResumoTooltipContent(props: {
+  active?: boolean;
+  payload?: ReadonlyArray<{
+    name?: string;
+    value?: unknown;
+    color?: string;
+    payload?: { fill?: string; color?: string };
+  }>;
+  label?: string | number;
+}) {
+  const { active, payload, label } = props;
+  if (!active || !payload || payload.length === 0) return null;
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900 dark:shadow-black/60">
+      {label !== undefined && label !== '' && (
+        <p className="mb-1 text-xs font-semibold text-slate-900 dark:text-white">{label}</p>
+      )}
+      <div className="flex flex-col gap-0.5">
+        {payload.map((entry, i) => {
+          const color = entry.color ?? entry.payload?.fill ?? entry.payload?.color;
+          return (
+            <div key={`${entry.name ?? 'item'}-${i}`} className="flex items-center gap-2 text-xs">
+              {color ? (
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+              ) : null}
+              <span className="text-slate-600 dark:text-zinc-300">{entry.name}</span>
+              <span className="ml-auto pl-3 font-semibold tabular-nums text-slate-900 dark:text-white">
+                {formatBRL(Number(entry.value ?? 0))}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function ResumoChart() {
   const { state, accent, chartColors } = useApp();
   const [chartType, setChartTypeState] = useState<ResumoChartType>(loadResumoChartType);
@@ -432,7 +473,7 @@ export function ResumoChart() {
       width={88}
     />
   );
-  const tooltip = <Tooltip formatter={(value) => formatBRL(Number(value))} />;
+  const tooltip = <Tooltip content={<ResumoTooltipContent />} />;
 
   /** Rótulos de valor nos pontos/barras (extra "Mostrar valores"). */
   const valueLabel = (dataKey: string, position: 'top' | 'right' = 'top') =>
@@ -727,7 +768,7 @@ export function ResumoChart() {
                 />
               )}
             </Pie>
-            <Tooltip formatter={(value) => formatBRL(Number(value))} />
+            <Tooltip content={<ResumoTooltipContent />} />
           </PieChart>
         );
       case 'area':
