@@ -25,6 +25,11 @@
 //   separada — usa-se a data de vencimento (`date`) dos lançamentos com
 //   status 'pago' como aproximação, e os não pagos vão sempre para o fim
 //   (tanto no crescente quanto no decrescente).
+// - Busca da lista mensal (Despesas/Receitas): casa com a descrição, as
+//   tags e o nome da categoria, sem diferenciar maiúsculas/minúsculas.
+// - Ordenação da lista mensal: padrão por data (mais recente); opções
+//   valor (menor/maior) e nome (A–Z/Z–A). A escolha é guardada no
+//   aparelho, separada por tipo (despesa/receita); a busca não é guardada.
 // - Ordenação por conta: cartão (nome do cartão), senão o campo `account`
 //   (Dinheiro, Conta corrente ou Pix); sem nenhum dos dois, "Sem conta".
 // - Data de referência (Calendário): "Lançamento" usa `createdAt`,
@@ -215,6 +220,19 @@ export function applyTxListFilters(txs: Transaction[], f: TxListFilters, today: 
   });
 }
 
+/**
+ * Busca da lista mensal (Despesas/Receitas): casa com a descrição, com
+ * qualquer tag e com o nome da categoria, sem diferenciar maiúsculas de
+ * minúsculas. Busca vazia casa com tudo.
+ */
+export function matchTxSearch(tx: Transaction, query: string, categoryName: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  if (tx.description.toLowerCase().includes(q)) return true;
+  if ((tx.tags ?? []).some((tag) => tag.toLowerCase().includes(q))) return true;
+  return categoryName.toLowerCase().includes(q);
+}
+
 /** Quantos filtros do painel estão ativos (para o selo do botão "Filtros"). */
 export function countActiveTxFilters(f: TxListFilters): number {
   let n = 0;
@@ -310,6 +328,84 @@ export function sortTransactions(
       break;
   }
   return sorted;
+}
+
+// ── Ordenação da lista mensal (Despesas/Receitas) ───────────────────────
+
+/**
+ * Ordenação da lista mensal. 'data' é o padrão de sempre (mais recente
+ * primeiro); as demais são as opções do controle ao lado da busca.
+ */
+export type TxMonthSortKey = 'data' | 'valor-asc' | 'valor-desc' | 'nome-az' | 'nome-za';
+
+export const TX_MONTH_SORT_OPTIONS: { value: TxMonthSortKey; label: string }[] = [
+  { value: 'data', label: 'Mais recentes' },
+  { value: 'valor-asc', label: 'Valor: menor para maior' },
+  { value: 'valor-desc', label: 'Valor: maior para menor' },
+  { value: 'nome-az', label: 'Nome: A–Z' },
+  { value: 'nome-za', label: 'Nome: Z–A' },
+];
+
+export const DEFAULT_TX_MONTH_SORT: TxMonthSortKey = 'data';
+
+const TX_MONTH_SORT_KEYS: TxMonthSortKey[] = ['data', 'valor-asc', 'valor-desc', 'nome-az', 'nome-za'];
+
+/**
+ * Ordena a lista mensal. 'data' e 'nome-za' são ordenações próprias desta
+ * lista; valor e nome A–Z reutilizam `sortTransactions` (mesmo desempate:
+ * descrição e depois id). Aplica-se DEPOIS do filtro de situação e da
+ * busca: situação → busca → ordenação.
+ */
+export function sortMonthList(
+  txs: Transaction[],
+  sort: TxMonthSortKey,
+  categories: Category[],
+  cards: Card[],
+): Transaction[] {
+  switch (sort) {
+    case 'valor-asc':
+      return sortTransactions(txs, 'valor-asc', categories, cards);
+    case 'valor-desc':
+      return sortTransactions(txs, 'valor-desc', categories, cards);
+    case 'nome-az':
+      return sortTransactions(txs, 'descricao', categories, cards);
+    case 'nome-za': {
+      const sorted = [...txs];
+      sorted.sort(
+        (a, b) =>
+          cmpStr(b.description, a.description) || cmpStr(b.date, a.date) || cmpStr(a.id, b.id),
+      );
+      return sorted;
+    }
+    case 'data':
+    default: {
+      const sorted = [...txs];
+      sorted.sort((a, b) => cmpStr(b.date, a.date) || cmpStr(a.description, b.description));
+      return sorted;
+    }
+  }
+}
+
+const TX_MONTH_SORT_KEY_PREFIX = 'orcamento-familiar:tx-month-sort:';
+
+/** Ordenação guardada no aparelho para este tipo (padrão: 'data'). */
+export function loadTxMonthSort(type: 'despesa' | 'receita'): TxMonthSortKey {
+  try {
+    const raw = localStorage.getItem(TX_MONTH_SORT_KEY_PREFIX + type);
+    if (raw && (TX_MONTH_SORT_KEYS as string[]).includes(raw)) return raw as TxMonthSortKey;
+  } catch {
+    // localStorage indisponível: usa o padrão.
+  }
+  return DEFAULT_TX_MONTH_SORT;
+}
+
+/** Guarda a ordenação escolhida no aparelho, para este tipo. */
+export function saveTxMonthSort(type: 'despesa' | 'receita', sort: TxMonthSortKey): void {
+  try {
+    localStorage.setItem(TX_MONTH_SORT_KEY_PREFIX + type, sort);
+  } catch {
+    // localStorage indisponível: a escolha só vale nesta sessão.
+  }
 }
 
 // ── Banner de despesas vencidas de meses anteriores ──────────────────────

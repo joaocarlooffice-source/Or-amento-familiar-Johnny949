@@ -7,6 +7,14 @@ import { monthTransactions } from '../lib/calc';
 import { groupByDate, invoiceDueMonth } from '../lib/invoice';
 import { categoryIcon } from '../lib/icons';
 import { classifySituation, situationBreakdown, todayISO, type SituationKey } from '../lib/situation';
+import {
+  loadTxMonthSort,
+  matchTxSearch,
+  saveTxMonthSort,
+  sortMonthList,
+  TX_MONTH_SORT_OPTIONS,
+  type TxMonthSortKey,
+} from '../lib/tx-list.js';
 import { consumeTxMonthInitial } from '../lib/txmonth-handoff';
 import { OWNER_LABELS } from '../data/seed-categories';
 import { MONTHS_SHORT } from '../types';
@@ -31,7 +39,8 @@ type ViewMode = 'linear' | 'dia' | 'fatura';
 /**
  * Lista mensal de um só tipo de lançamento (receita ou despesa), usada
  * pelas páginas Receitas e Despesas. Mesmo padrão de Lancamentos: busca
- * por descrição/tags, filtros de titular/categoria/status, edição via
+ * por descrição/tags/nome da categoria, filtros de titular/categoria/status,
+ * ordenação (ao lado da busca; guardada no aparelho por tipo) e edição via
  * setEditingTx e exclusão com confirmação.
  *
  * Extrato linear por padrão, incluindo os pendentes (com selo). Opções:
@@ -84,6 +93,12 @@ export function TxMonthList({
   const [year, setYear] = useState(initialFilter?.year ?? now.getFullYear());
   const [month, setMonth] = useState(initialFilter?.month ?? now.getMonth() + 1);
   const [search, setSearch] = useState('');
+  /** Ordenação da lista, guardada no aparelho (por tipo: despesa/receita). */
+  const [sort, setSort] = useState<TxMonthSortKey>(() => loadTxMonthSort(type));
+  const changeSort = (next: TxMonthSortKey) => {
+    setSort(next);
+    saveTxMonthSort(type, next);
+  };
   const [owner, setOwner] = useState<'all' | Owner>('all');
   const [categoryId, setCategoryId] = useState<string>('all');
   const [status, setStatus] = useState<'all' | TxStatus | 'nao-pagas'>(initialFilter?.status ?? 'all');
@@ -114,27 +129,32 @@ export function TxMonthList({
   );
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return monthTransactions(state, year, month)
       .filter((t) => t.type === type)
-      .filter((t) =>
-        q
-          ? t.description.toLowerCase().includes(q) ||
-            (t.tags ?? []).some((tag) => tag.toLowerCase().includes(q))
-          : true,
-      )
+      .filter((t) => matchTxSearch(t, search, catById.get(t.categoryId)?.name ?? ''))
       .filter((t) => (owner === 'all' ? true : t.owner === owner))
       .filter((t) => (categoryId === 'all' ? true : t.categoryId === categoryId))
       .filter((t) =>
         status === 'all' ? true : status === 'nao-pagas' ? t.status !== 'pago' : t.status === status,
       )
       .sort((a, b) => b.date.localeCompare(a.date) || b.description.localeCompare(a.description));
-  }, [state, year, month, type, search, owner, categoryId, status]);
+  }, [state, year, month, type, search, owner, categoryId, status, catById]);
 
   /** Lista visível: `filtered` + fatia da discriminação, quando ativa. */
   const visible = useMemo(
     () => (slice ? filtered.filter((t) => classifySituation(t, today) === slice) : filtered),
     [filtered, slice, today],
+  );
+
+  /**
+   * Lista ordenada: a ordenação escolhida aplica-se DEPOIS do filtro de
+   * situação (e da busca) — situação → busca → ordenação. Vale para a
+   * exibição linear; por dia/por fatura a ordenação vale dentro de cada
+   * grupo (a ordem dos grupos continua cronológica / por vencimento).
+   */
+  const sortedVisible = useMemo(
+    () => sortMonthList(visible, sort, state.categories, state.cards),
+    [visible, sort, state.categories, state.cards],
   );
 
   /** Discriminação por situação, sobre os lançamentos filtrados (antes da fatia). */
@@ -174,8 +194,17 @@ export function TxMonthList({
   const excludedTotal = excluded.reduce((s, t) => s + t.amount, 0);
 
   const dayGroups = useMemo(
-    () => (view === 'dia' ? groupByDate(visible) : []),
-    [visible, view],
+    () =>
+      view === 'dia'
+        ? groupByDate(visible).map(
+            ([date, txs]) =>
+              [date, sortMonthList(txs, sort, state.categories, state.cards)] as [
+                string,
+                Transaction[],
+              ],
+          )
+        : [],
+    [visible, view, sort, state.categories, state.cards],
   );
 
   const invoiceGroups = useMemo(() => {
@@ -205,8 +234,10 @@ export function TxMonthList({
         map.set(key, g);
       }
     }
-    return [...map.values()].sort((a, b) => a.sort - b.sort);
-  }, [visible, view, cardById]);
+    return [...map.values()]
+      .sort((a, b) => a.sort - b.sort)
+      .map((g) => ({ ...g, txs: sortMonthList(g.txs, sort, state.categories, state.cards) }));
+  }, [visible, view, cardById, sort, state.categories, state.cards]);
 
   const handleDelete = (tx: Transaction) => {
     if (!window.confirm(`Excluir ${isReceita ? 'a receita' : 'a despesa'} "${tx.description}"?`)) return;
@@ -406,9 +437,18 @@ export function TxMonthList({
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar por descrição…"
-              aria-label="Buscar por descrição"
+              placeholder={`Pesquisar ${isReceita ? 'receita' : 'despesa'}...`}
+              aria-label={`Pesquisar ${isReceita ? 'receita' : 'despesa'}`}
               className={`${inputCls} w-full pl-9`}
+            />
+          </div>
+          <div className="sm:w-60 sm:shrink-0">
+            <AppSelect
+              id="ordenacao"
+              label="Ordenar por"
+              value={sort}
+              onChange={(v) => changeSort(v as TxMonthSortKey)}
+              options={TX_MONTH_SORT_OPTIONS}
             />
           </div>
           <MonthNav
@@ -757,7 +797,7 @@ export function TxMonthList({
         })
       ) : (
         <Card className="overflow-hidden">
-          <ul className="divide-y divide-slate-100 dark:divide-zinc-800">{visible.map(txRow)}</ul>
+          <ul className="divide-y divide-slate-100 dark:divide-zinc-800">{sortedVisible.map(txRow)}</ul>
         </Card>
       )}
 
