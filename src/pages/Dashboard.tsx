@@ -211,7 +211,7 @@ function DetailTxRow({ tx, sign }: { tx: Transaction; sign: 1 | -1 }) {
 }
 
 export function Dashboard() {
-  const { state, dispatch, toast, setQuickOpen, setEditingTx, setPage } = useApp();
+  const { state, setQuickOpen, setEditingTx, setPage, requestDeleteTx } = useApp();
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
@@ -544,8 +544,9 @@ export function Dashboard() {
   };
 
   const handleDelete = (tx: Transaction) => {
-    dispatch({ type: 'DELETE_TX', id: tx.id });
-    toast({ title: 'Lançamento excluído', description: tx.description, kind: 'info' });
+    // Parcela de grupo com seguintes abre o pop-up (só esta ou esta e
+    // as seguintes); senão exclui direto.
+    requestDeleteTx(tx);
   };
 
   const receitasCount = txs.filter((t) => t.type === 'receita').length;

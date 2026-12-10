@@ -5,6 +5,7 @@ import { AppShell } from './components/layout/AppShell';
 import { Modal } from './components/ui/Modal';
 import { Toasts } from './components/ui/Toasts';
 import { TransactionForm } from './components/transactions/TransactionForm';
+import { DeleteTxModal } from './components/transactions/DeleteTxModal';
 import { GitHubSetupForm } from './components/GitHubSetupForm';
 import { GitHubConflictModal } from './components/GitHubConflictModal';
 import { Dashboard } from './pages/Dashboard';
@@ -135,6 +136,7 @@ function Shell() {
       <CurrentPage />
       <TransactionModals />
       <GithubModals />
+      <DeleteTxModal />
       <Toasts />
     </AppShell>
   );

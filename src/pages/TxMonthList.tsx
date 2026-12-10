@@ -87,7 +87,7 @@ export function TxMonthList({
   /** Despesas: mostra a opção de agrupar por fatura do cartão. */
   allowGroupByInvoice?: boolean;
 }) {
-  const { state, dispatch, toast, openQuickAdd, setEditingTx, setPage } = useApp();
+  const { state, dispatch, toast, openQuickAdd, setEditingTx, setPage, requestDeleteTx } = useApp();
   const now = new Date();
   // Filtro inicial vindo do Dashboard (handoff de uso único, na montagem).
   const [initialFilter] = useState(consumeTxMonthInitial);
@@ -231,9 +231,9 @@ export function TxMonthList({
   }, [visible, view, cardById, sort, state.categories, state.cards]);
 
   const handleDelete = (tx: Transaction) => {
-    if (!window.confirm(`Excluir ${isReceita ? 'a receita' : 'a despesa'} "${tx.description}"?`)) return;
-    dispatch({ type: 'DELETE_TX', id: tx.id });
-    toast({ title: 'Lançamento excluído', description: tx.description, kind: 'success' });
+    // Parcela de grupo com seguintes abre o pop-up (só esta ou esta e
+    // as seguintes); senão exclui direto.
+    requestDeleteTx(tx);
   };
 
   const handleMarkPaid = (tx: Transaction) => {

@@ -33,6 +33,8 @@ import { useApp, type NewTransactionInput } from '../../store/AppContext';
 import { formatBRL, formatDateBR, toISODate } from '../../lib/format';
 import { categoryIcon } from '../../lib/icons';
 import { AppSelect, type AppSelectGroup } from '../ui/Select';
+import { Modal } from '../ui/Modal';
+import { followingGroupTransactions } from '../../lib/tx-group';
 import {
   buildInstallmentPreview,
   clampCount,
@@ -220,6 +222,16 @@ export function TransactionForm({
   const [owner, setOwner] = useState<Owner>(initial?.owner ?? 'eu');
   const [date, setDate] = useState(initial?.date ?? defaultDate ?? toISODate(new Date()));
   const [efetivada, setEfetivada] = useState(initial ? initial.status === 'pago' : true);
+  // "Efetivar" (só na criação parcelada com Efetivada ligada): false =
+  // somente esta parcela entra como Paga; true = esta e as seguintes.
+  const [efetivarSeguintes, setEfetivarSeguintes] = useState(false);
+  // Pop-up de edição de parcela: mudar o Efetivada pergunta se as
+  // seguintes recebem o mesmo status.
+  const [pendingStatusEdit, setPendingStatusEdit] = useState<{
+    tx: Transaction;
+    status: TxStatus;
+    followingCount: number;
+  } | null>(null);
   const [subcategory, setSubcategory] = useState(initial?.subcategory ?? '');
   const [tagsStr, setTagsStr] = useState((initial?.tags ?? []).join(', '));
   // ── Conta única (logo depois do Valor): 'dinheiro' | 'conta-corrente' |
@@ -398,6 +410,61 @@ export function TransactionForm({
         : [];
   const showRepeat =
     !isEditing && !isCardPurchase && !plainActive && type !== 'transferencia' && installmentsN === 1;
+
+  // Parcelamento ativo na criação (cartão crédito ou despesa comum) com
+  // mais de 1 parcela: mostra a opção "Efetivar" (só com Efetivada ligada).
+  const parcelamentoAtivo =
+    !isEditing &&
+    installmentsN > 1 &&
+    ((isCardPurchase && cardKind === 'credito') || plainActive);
+  const showEfetivar = parcelamentoAtivo && efetivada;
+
+  /** Seletor "Efetivar" — um só JSX, usado no bloco do cartão e no da
+      despesa comum (nunca os dois ao mesmo tempo). */
+  const efetivarControl = (
+    <div>
+      <span className={labelCls}>Efetivar</span>
+      <div
+        role="group"
+        aria-label="Efetivar parcelas"
+        className="grid grid-cols-2 gap-1 rounded-xl border border-slate-200/80 bg-white p-1 dark:border-zinc-700 dark:bg-zinc-900"
+      >
+        {(
+          [
+            { id: 'somente', label: 'Somente esta parcela' },
+            { id: 'seguintes', label: 'Esta e as seguintes também' },
+          ] as const
+        ).map((opt) => {
+          const active = (opt.id === 'seguintes') === efetivarSeguintes;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setEfetivarSeguintes(opt.id === 'seguintes')}
+              aria-pressed={active}
+              className={`relative rounded-lg px-2 py-2 text-sm font-semibold transition active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                active ? 'text-accent' : 'text-slate-500 hover:text-slate-700 dark:text-zinc-400 dark:hover:text-zinc-200'
+              }`}
+            >
+              {active && (
+                <motion.span
+                  layoutId="tx-efetivar-pill"
+                  className="absolute inset-0 rounded-lg bg-accent-soft ring-1 ring-accent/30"
+                  transition={{ type: 'spring', stiffness: 500, damping: 38 }}
+                />
+              )}
+              <span className="relative">{opt.label}</span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="mt-1.5 text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
+        {efetivarSeguintes
+          ? 'Todas as parcelas geradas entrarão como Pagas.'
+          : 'Só esta parcela entra como Paga; as próximas entram como Pendentes.'}
+      </p>
+    </div>
+  );
 
   /**
    * Troca VOU DIGITAR e guarda a preferência no aparelho. Na edição de
@@ -580,41 +647,49 @@ export function TransactionForm({
         : 'pendente';
 
     if (initial) {
-      dispatch({
-        type: 'UPDATE_TX',
-        tx: {
-          ...initial,
-          description: description.trim(),
-          amount: finalAmount,
-          type,
-          categoryId: effectiveCategoryId,
-          owner,
-          date,
-          status: finalStatus,
-          cardId: cleanCardId,
-          notes: cleanNotes,
-          subcategory: cleanSubcategory,
-          tags: cleanTags.length > 0 ? cleanTags : undefined,
-          charges: !isCardPurchase && chargesVal > 0 ? chargesVal : undefined,
-          discount: !isCardPurchase && discountVal > 0 ? discountVal : undefined,
-          ignored: ignored || undefined,
-          account: cleanCardId ? undefined : account,
-          transferFrom: undefined,
-          transferTo: undefined,
-          // Edição de parcelada: o bloco permite alterar N e a parcela
-          // atual — vale para ESTA parcela; as outras do grupo não mudam.
-          ...(isEditingParcelada && installmentsN > 1
-            ? {
-                recurring: {
-                  frequency: 'mensal' as const,
-                  installmentsTotal: installmentsN,
-                  installmentNumber: firstN,
-                  groupId: initial.recurring?.groupId,
-                },
-              }
-            : {}),
-        },
-      });
+      const editedTx: Transaction = {
+        ...initial,
+        description: description.trim(),
+        amount: finalAmount,
+        type,
+        categoryId: effectiveCategoryId,
+        owner,
+        date,
+        status: finalStatus,
+        cardId: cleanCardId,
+        notes: cleanNotes,
+        subcategory: cleanSubcategory,
+        tags: cleanTags.length > 0 ? cleanTags : undefined,
+        charges: !isCardPurchase && chargesVal > 0 ? chargesVal : undefined,
+        discount: !isCardPurchase && discountVal > 0 ? discountVal : undefined,
+        ignored: ignored || undefined,
+        account: cleanCardId ? undefined : account,
+        transferFrom: undefined,
+        transferTo: undefined,
+        // Edição de parcelada: o bloco permite alterar N e a parcela
+        // atual — vale para ESTA parcela; as outras do grupo não mudam.
+        ...(isEditingParcelada && installmentsN > 1
+          ? {
+              recurring: {
+                frequency: 'mensal' as const,
+                installmentsTotal: installmentsN,
+                installmentNumber: firstN,
+                groupId: initial.recurring?.groupId,
+              },
+            }
+          : {}),
+      };
+      // Mudar o Efetivada de uma parcela com seguintes abre o pop-up:
+      // aplicar o novo status só a ela ou a ela e às seguintes.
+      const following =
+        initial.recurring?.groupId != null
+          ? followingGroupTransactions(state.transactions, initial)
+          : [];
+      if (finalStatus !== initial.status && following.length > 0) {
+        setPendingStatusEdit({ tx: editedTx, status: finalStatus, followingCount: following.length });
+        return;
+      }
+      dispatch({ type: 'UPDATE_TX', tx: editedTx });
       toast({ title: 'Lançamento atualizado', description: description.trim(), kind: 'success' });
       onDone();
       return;
@@ -645,6 +720,17 @@ export function TransactionForm({
         (!isCardPurchase && plainActive && firstN > 1)
           ? firstN
           : undefined,
+      // "Efetivar: esta e as seguintes também" — com Efetivada ligada,
+      // todas as parcelas geradas entram como Pagas. Padrão (ausente):
+      // só a inicial é Paga.
+      payFollowing:
+        type === 'despesa' &&
+        installmentsN > 1 &&
+        (isCardPurchase || plainActive) &&
+        efetivada &&
+        efetivarSeguintes
+          ? true
+          : undefined,
       repeatMonths: showRepeat && repeatMode === 'monthly' && repeatN > 1 ? repeatN : undefined,
     };
     dispatch({ type: 'ADD_TX', tx: input });
@@ -668,6 +754,22 @@ export function TransactionForm({
     onDone();
   };
 
+  /** Confirma o pop-up de edição de parcela (mudança de Efetivada). */
+  const confirmStatusEdit = (scope: 'only' | 'following') => {
+    const pending = pendingStatusEdit;
+    if (!pending) return;
+    // O status das seguintes é aplicado ANTES da edição completa, para
+    // valer a numeração antiga do grupo (a edição pode mudar o número
+    // da parcela atual).
+    if (scope === 'following') {
+      dispatch({ type: 'UPDATE_TX_AND_FOLLOWING_STATUS', id: pending.tx.id, status: pending.status });
+    }
+    dispatch({ type: 'UPDATE_TX', tx: pending.tx });
+    setPendingStatusEdit(null);
+    toast({ title: 'Lançamento atualizado', description: pending.tx.description, kind: 'success' });
+    onDone();
+  };
+
   const dateLabel =
     type === 'despesa' && isCardPurchase
       ? 'Data da compra / primeira parcela'
@@ -687,7 +789,8 @@ export function TransactionForm({
     calcField === 'charges' ? chargesStr : calcField === 'discount' ? discountStr : amountStr;
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <>
+      <form onSubmit={handleSubmit} className="space-y-6">
       {/* Tipo */}
       <div role="group" aria-label="Tipo de lançamento" className="grid grid-cols-3 gap-1 rounded-2xl border border-slate-200/80 bg-slate-50 p-1 dark:border-zinc-800 dark:bg-zinc-800/50">
         {TYPE_OPTIONS.map((opt) => {
@@ -949,6 +1052,7 @@ export function TransactionForm({
                       </ul>
                     </div>
                   )}
+                  {showEfetivar && efetivarControl}
                 </>
               )}
               {cardKind === 'debito' && (
@@ -1099,6 +1203,7 @@ export function TransactionForm({
                       </ul>
                     </div>
                   )}
+                  {showEfetivar && efetivarControl}
                   {isEditing && (
                     <p className="text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
                       As alterações valem para esta parcela; as outras parcelas do grupo não mudam.
@@ -1366,6 +1471,54 @@ export function TransactionForm({
         }}
         onClose={() => setCalcField(null)}
       />
-    </form>
+      </form>
+
+      {/* Pop-up: mudar o Efetivada de uma parcela com seguintes */}
+      <Modal
+        open={pendingStatusEdit !== null}
+        onClose={() => setPendingStatusEdit(null)}
+        title="Aplicar também às parcelas seguintes?"
+      >
+        {pendingStatusEdit && (
+          <div className="space-y-4">
+            <p className="text-sm leading-relaxed text-slate-600 dark:text-zinc-300">
+              Você marcou{' '}
+              <strong className="text-slate-800 dark:text-zinc-100">
+                “{pendingStatusEdit.tx.description}”
+              </strong>{' '}
+              como {pendingStatusEdit.status === 'pago' ? 'Paga' : 'Pendente'}. Aplicar o mesmo
+              status às próximas {pendingStatusEdit.followingCount} parcela
+              {pendingStatusEdit.followingCount === 1 ? '' : 's'}?
+            </p>
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => confirmStatusEdit('only')}
+                className="w-full rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.98]"
+              >
+                Só esta parcela
+              </button>
+              <button
+                type="button"
+                onClick={() => confirmStatusEdit('following')}
+                className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.98] dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              >
+                Esta e as seguintes
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingStatusEdit(null)}
+                className="w-full rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-500 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:text-zinc-400 dark:hover:bg-zinc-800"
+              >
+                Cancelar
+              </button>
+            </div>
+            <p className="text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
+              As outras alterações valem só para esta parcela; as parcelas anteriores nunca mudam.
+            </p>
+          </div>
+        )}
+      </Modal>
+    </>
   );
 }

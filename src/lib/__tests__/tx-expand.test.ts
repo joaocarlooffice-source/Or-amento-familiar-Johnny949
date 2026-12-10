@@ -74,6 +74,21 @@ describe('expandNewTransaction — status das parcelas', () => {
     );
   });
 
+  it('3 parcelas com Efetivada ligada e "esta e as seguintes": todas pagas', () => {
+    const txs = expandNewTransaction(baseTx({ installments: 3, payFollowing: true }), NOW);
+    assert.equal(txs.length, 3);
+    assert.ok(txs.every((t) => t.status === 'pago'));
+  });
+
+  it('3 parcelas com Efetivada ligada e "esta e as seguintes" a partir da 2ª: 2ª e 3ª pagas', () => {
+    const txs = expandNewTransaction(
+      baseTx({ installments: 3, firstInstallment: 2, payFollowing: true }),
+      NOW,
+    );
+    assert.equal(txs.length, 2);
+    assert.ok(txs.every((t) => t.status === 'pago'));
+  });
+
   it('3 parcelas com Efetivada desligada: todas pendentes', () => {
     const txs = expandNewTransaction(baseTx({ installments: 3, status: 'pendente' }), NOW);
     assert.equal(txs.length, 3);

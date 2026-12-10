@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
-import type { AppState, Card, Category, Goal, PlannedCell, Transaction, TxType } from '../types';
+import type { AppState, Card, Category, Goal, PlannedCell, Transaction, TxStatus, TxType } from '../types';
 import { loadState, saveState } from '../lib/storage';
 import { mergeStates } from '../lib/share';
 import {
@@ -23,6 +23,7 @@ import {
 } from '../lib/github-sync';
 import { uid } from '../lib/format';
 import { expandNewTransaction } from '../lib/tx-expand';
+import { followingGroupTransactions } from '../lib/tx-group';
 import { applyAccent, applyThemeColor, loadAccent, type AccentId } from '../lib/theme';
 import { loadResumoChartColors, saveResumoChartColors, type ResumoChartColors } from '../lib/resumo-chart';
 
@@ -45,12 +46,16 @@ export type NewTransactionInput = Omit<Transaction, 'id' | 'createdAt' | 'update
   installments?: number; // >1: gera N parcelas mensais
   repeatMonths?: number; // recorrência: repete nos próximos N meses (inclui o mês atual)
   firstInstallment?: number; // parcela atual (2..N): gera só de firstInstallment até N
+  /** true: com Efetivada ligada, todas as parcelas geradas entram como Pagas. */
+  payFollowing?: boolean;
 };
 
 type Action =
   | { type: 'ADD_TX'; tx: NewTransactionInput }
   | { type: 'UPDATE_TX'; tx: Transaction }
+  | { type: 'UPDATE_TX_AND_FOLLOWING_STATUS'; id: string; status: TxStatus }
   | { type: 'DELETE_TX'; id: string }
+  | { type: 'DELETE_TX_AND_FOLLOWING'; id: string }
   | { type: 'ADD_CARD'; card: Omit<Card, 'id'> }
   | { type: 'UPDATE_CARD'; card: Card }
   | { type: 'DELETE_CARD'; id: string }
@@ -144,6 +149,22 @@ export function reducer(state: AppState, action: Action): AppState {
       // saldo da meta só muda na criação (ADD_TX) e na exclusão
       // (DELETE_TX) da transferência.
       return { ...state, transactions: state.transactions.map((t) => (t.id === action.tx.id ? { ...action.tx, updatedAt: now } : t)) };
+    case 'UPDATE_TX_AND_FOLLOWING_STATUS': {
+      // Muda o status desta parcela E das seguintes do mesmo grupo.
+      // As anteriores nunca mudam.
+      const tx = state.transactions.find((t) => t.id === action.id);
+      if (!tx) return state;
+      const ids = new Set([
+        tx.id,
+        ...followingGroupTransactions(state.transactions, tx).map((t) => t.id),
+      ]);
+      return {
+        ...state,
+        transactions: state.transactions.map((t) =>
+          ids.has(t.id) ? { ...t, status: action.status, updatedAt: now } : t,
+        ),
+      };
+    }
     case 'DELETE_TX': {
       const tx = state.transactions.find((t) => t.id === action.id);
       const transactions = state.transactions.filter((t) => t.id !== action.id);
@@ -152,6 +173,23 @@ export function reducer(state: AppState, action: Action): AppState {
       // Limitação: se na criação a meta de origem tinha menos que o
       // valor, a subtração foi limitada em 0 e aqui o valor integral
       // volta para a origem.
+      return {
+        ...state,
+        transactions,
+        goals: revertTransferGoals(state.goals, tx.transferFrom, tx.transferTo, tx.amount),
+      };
+    }
+    case 'DELETE_TX_AND_FOLLOWING': {
+      // Exclui esta parcela E as seguintes do mesmo grupo. As
+      // anteriores nunca são excluídas.
+      const tx = state.transactions.find((t) => t.id === action.id);
+      if (!tx) return state;
+      const ids = new Set([
+        tx.id,
+        ...followingGroupTransactions(state.transactions, tx).map((t) => t.id),
+      ]);
+      const transactions = state.transactions.filter((t) => !ids.has(t.id));
+      if (tx.type !== 'transferencia') return { ...state, transactions };
       return {
         ...state,
         transactions,
@@ -248,6 +286,14 @@ interface AppContextValue {
   openQuickAdd: (preset?: { defaultType?: TxType; defaultCardId?: string }) => void;
   editingTx: Transaction | null;
   setEditingTx: (t: Transaction | null) => void;
+  /** Pop-up de exclusão de parcela: null = fechado. */
+  pendingDelete: { tx: Transaction; followingCount: number } | null;
+  /** Excluir um lançamento: se faz parte de um grupo parcelado com
+      parcelas seguintes, abre o pop-up; senão exclui direto. */
+  requestDeleteTx: (tx: Transaction) => void;
+  /** Confirma o pop-up de exclusão: só esta ou esta e as seguintes. */
+  confirmDeleteTx: (scope: 'only' | 'following') => void;
+  cancelDeleteTx: () => void;
   // sincronização via GitHub (data/financas.json)
   syncStatus: SyncStatus;
   syncError: string | null;
@@ -299,6 +345,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [chartColors]);
   const setChartColors = useCallback((c: ResumoChartColors) => setChartColorsState(c), []);
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
+  // Pop-up de exclusão de parcela (ver DeleteTxModal): quando o
+  // lançamento faz parte de um grupo parcelado com parcelas seguintes.
+  const [pendingDelete, setPendingDelete] = useState<{
+    tx: Transaction;
+    followingCount: number;
+  } | null>(null);
   const [quickOpen, setQuickOpenState] = useState(false);
   const [quickPreset, setQuickPreset] = useState<{ defaultType?: TxType; defaultCardId?: string } | null>(null);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
@@ -375,6 +427,44 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setToasts((prev) => [...prev, { ...t, id }]);
     setTimeout(() => setToasts((prev) => prev.filter((x) => x.id !== id)), 4000);
   }, []);
+
+  // ── Exclusão de lançamento ───────────────────────────────────────────
+  // Se faz parte de um grupo parcelado com parcelas seguintes, abre o
+  // pop-up (DeleteTxModal); senão exclui direto. As anteriores nunca
+  // são tocadas.
+  const requestDeleteTx = useCallback(
+    (tx: Transaction) => {
+      const following = followingGroupTransactions(state.transactions, tx);
+      if (following.length === 0) {
+        dispatch({ type: 'DELETE_TX', id: tx.id });
+        toast({ title: 'Lançamento excluído', description: tx.description, kind: 'success' });
+        return;
+      }
+      setPendingDelete({ tx, followingCount: following.length });
+    },
+    [state.transactions, toast],
+  );
+  const confirmDeleteTx = useCallback(
+    (scope: 'only' | 'following') => {
+      const pending = pendingDelete;
+      if (!pending) return;
+      const { tx, followingCount } = pending;
+      if (scope === 'following') {
+        dispatch({ type: 'DELETE_TX_AND_FOLLOWING', id: tx.id });
+        toast({
+          title: 'Parcelas excluídas',
+          description: `${tx.description} · esta e mais ${followingCount} futura${followingCount === 1 ? '' : 's'}`,
+          kind: 'success',
+        });
+      } else {
+        dispatch({ type: 'DELETE_TX', id: tx.id });
+        toast({ title: 'Lançamento excluído', description: tx.description, kind: 'success' });
+      }
+      setPendingDelete(null);
+    },
+    [pendingDelete, toast],
+  );
+  const cancelDeleteTx = useCallback(() => setPendingDelete(null), []);
 
   // Busca o remoto e abre o conflito (409 no push). Não sobrescreve nada.
   const handleConflict = useCallback(async (localState: AppState) => {
@@ -729,11 +819,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     chartColors, setChartColors,
     toast, toasts, dismissToast: (id) => setToasts((prev) => prev.filter((x) => x.id !== id)),
     quickOpen, setQuickOpen, quickPreset, openQuickAdd, editingTx, setEditingTx,
+    pendingDelete, requestDeleteTx, confirmDeleteTx, cancelDeleteTx,
     syncStatus, syncError, githubConfig, githubRepoPrivate,
     syncNow, saveGithubConfig, clearGithubConfig,
     conflict, resolveConflict,
     dismissGithubSetup, showGithubSetup, setShowGithubSetup,
   }), [state, page, privacy, dark, toggleDark, themeMode, setThemeMode, accent, setAccent, chartColors, setChartColors, toast, toasts, quickOpen, setQuickOpen, quickPreset, openQuickAdd, editingTx,
+    pendingDelete, requestDeleteTx, confirmDeleteTx, cancelDeleteTx,
     syncStatus, syncError, githubConfig, githubRepoPrivate,
     syncNow, saveGithubConfig, clearGithubConfig, conflict, resolveConflict,
     dismissGithubSetup, showGithubSetup]);

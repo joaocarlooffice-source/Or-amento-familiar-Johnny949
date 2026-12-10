@@ -242,7 +242,7 @@ function TxRowMenu({
 }
 
 export function Lancamentos() {
-  const { state, dispatch, toast, setQuickOpen, setEditingTx } = useApp();
+  const { state, dispatch, toast, setQuickOpen, setEditingTx, requestDeleteTx } = useApp();
   const now = new Date();
   const today = todayISO(now);
   const [year, setYear] = useState(now.getFullYear());
@@ -321,9 +321,9 @@ export function Lancamentos() {
   }, [monthTxs]);
 
   const handleDelete = (tx: Transaction) => {
-    if (!window.confirm(`Excluir o lançamento "${tx.description}"?`)) return;
-    dispatch({ type: 'DELETE_TX', id: tx.id });
-    toast({ title: 'Lançamento excluído', description: tx.description, kind: 'success' });
+    // Parcela de grupo com seguintes abre o pop-up (só esta ou esta e
+    // as seguintes); senão exclui direto.
+    requestDeleteTx(tx);
   };
 
   const handleDuplicate = (tx: Transaction) => {
