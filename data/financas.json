@@ -1485,12 +1485,6 @@
       "amount": 600
     },
     {
-      "categoryId": "cat-cartao-credito",
-      "year": 2027,
-      "month": 2,
-      "amount": 600
-    },
-    {
       "categoryId": "mxcknd2e-s6i3djn",
       "year": 2027,
       "month": 1,
@@ -1591,6 +1585,12 @@
       "year": 2027,
       "month": 1,
       "amount": 1030
+    },
+    {
+      "categoryId": "cat-cartao-credito",
+      "year": 2027,
+      "month": 2,
+      "amount": 466
     }
   ],
   "householdName": "Nossa Família",
