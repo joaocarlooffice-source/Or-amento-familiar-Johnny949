@@ -880,6 +880,19 @@
       "id": "mxhfio4y-8vxzald",
       "createdAt": "2026-12-10T10:43:37.522Z",
       "updatedAt": "2026-12-10T10:43:37.522Z"
+    },
+    {
+      "description": "IPVA",
+      "amount": 164,
+      "type": "despesa",
+      "categoryId": "mxcku32f-4qxr8ib",
+      "owner": "casal",
+      "date": "2027-01-08",
+      "status": "pendente",
+      "account": "conta-corrente",
+      "id": "mxhfq8m5-ctgh8eg",
+      "createdAt": "2026-12-10T10:49:30.653Z",
+      "updatedAt": "2026-12-10T10:49:30.653Z"
     }
   ],
   "cards": [
