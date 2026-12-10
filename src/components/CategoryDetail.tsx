@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useApp } from '../store/AppContext';
 import { categoryDetail } from '../lib/category-detail';
 import { formatBRL, formatDateBR } from '../lib/format';
-import { MONTHS_PT } from '../types';
+import { MONTHS_PT, type Transaction } from '../types';
 import { Modal } from './ui/Modal';
 import { Money } from './ui/Money';
 import { StatusBadge } from './ui/Badge';
@@ -29,7 +29,7 @@ export function CategoryDetail({
   year: number;
   month: number;
 }) {
-  const { state } = useApp();
+  const { state, setEditingTx } = useApp();
   const detail = useMemo(
     () => (open && categoryId ? categoryDetail(state, categoryId, year, month) : null),
     [open, categoryId, state, year, month],
@@ -38,6 +38,12 @@ export function CategoryDetail({
   const cat = firstId ? state.categories.find((c) => c.id === firstId) : undefined;
   const Icon = categoryIcon(cat?.icon ?? 'Tag');
   const maiorLabel = detail?.isReceita ? 'Maior receita do mês' : 'Maior despesa do mês';
+
+  /** Abre a edição do lançamento (o mesmo modal de Lançamentos) e fecha este modal. */
+  const openTx = (tx: Transaction) => {
+    onClose();
+    setEditingTx(tx);
+  };
 
   return (
     <Modal open={open} onClose={onClose} title="Detalhes da categoria">
@@ -133,6 +139,9 @@ export function CategoryDetail({
             <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
               Lançamentos no mês ({detail.txs.length})
             </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Toque num lançamento para editar.
+            </p>
             {detail.txs.length === 0 ? (
               <p className="py-3 text-sm text-slate-500 dark:text-slate-400">
                 Nenhum lançamento desta categoria neste mês.
@@ -140,28 +149,36 @@ export function CategoryDetail({
             ) : (
               <ul className="divide-y divide-slate-100 dark:divide-zinc-800">
                 {detail.txs.map((tx) => (
-                  <li key={tx.id} className="flex items-center gap-3 py-2.5">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-slate-900 dark:text-white">
-                        {tx.description}
-                      </p>
-                      <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                        {formatDateBR(tx.date)}
-                        {tx.recurring?.installmentNumber && tx.recurring?.installmentsTotal
-                          ? ` · Parcela ${tx.recurring.installmentNumber} de ${tx.recurring.installmentsTotal}`
-                          : ''}
-                      </p>
-                    </div>
-                    <StatusBadge status={tx.status} />
-                    <span
-                      className={`shrink-0 text-sm font-bold tabular-nums ${
-                        detail.isReceita
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-rose-600 dark:text-rose-400'
-                      }`}
+                  <li key={tx.id}>
+                    <button
+                      type="button"
+                      onClick={() => openTx(tx)}
+                      aria-label={`Editar "${tx.description}"`}
+                      title="Toque para editar este lançamento"
+                      className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-2 py-2.5 text-left transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.99] dark:hover:bg-zinc-800/70"
                     >
-                      {formatBRL(tx.amount)}
-                    </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-slate-900 dark:text-white">
+                          {tx.description}
+                        </p>
+                        <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                          {formatDateBR(tx.date)}
+                          {tx.recurring?.installmentNumber && tx.recurring?.installmentsTotal
+                            ? ` · Parcela ${tx.recurring.installmentNumber} de ${tx.recurring.installmentsTotal}`
+                            : ''}
+                        </p>
+                      </div>
+                      <StatusBadge status={tx.status} />
+                      <span
+                        className={`shrink-0 text-sm font-bold tabular-nums ${
+                          detail.isReceita
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        {formatBRL(tx.amount)}
+                      </span>
+                    </button>
                   </li>
                 ))}
               </ul>
