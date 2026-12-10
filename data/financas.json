@@ -932,6 +932,19 @@
       "id": "mxhfy6e3-9iixqhm",
       "createdAt": "2026-12-10T10:55:41.019Z",
       "updatedAt": "2026-12-10T10:55:41.019Z"
+    },
+    {
+      "description": "Mãe (Sandra)",
+      "amount": 400,
+      "type": "despesa",
+      "categoryId": "mxcku32f-w06ylos",
+      "owner": "eu",
+      "date": "2027-01-06",
+      "status": "pendente",
+      "account": "conta-corrente",
+      "id": "mxhg1klt-m09or7z",
+      "createdAt": "2026-12-10T10:58:19.409Z",
+      "updatedAt": "2026-12-10T10:58:19.409Z"
     }
   ],
   "cards": [
