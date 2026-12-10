@@ -1099,9 +1099,9 @@
     },
     {
       "id": "mxg5hn43-c2q89mo",
-      "name": "Nubank (venc. 19)",
-      "holder": "conjuge",
-      "limit": 0,
+      "name": "Nubank",
+      "holder": "eu",
+      "limit": 9800,
       "closingDay": 12,
       "dueDay": 19,
       "color": "#8b5cf6"
