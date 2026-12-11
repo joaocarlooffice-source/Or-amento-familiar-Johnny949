@@ -198,8 +198,8 @@ export function TransactionForm({
   /** Modo inicial (o menu do + abre o formulário já no modo certo). */
   defaultType?: TxType;
   /** Modo Simples: formulário curtinho (Descrição, Valor, Data,
-      Categoria, Efetivada) com os padrões Casal / Conta corrente /
-      À vista. Na edição, os campos escondidos mantêm o valor salvo. */
+      Categoria, Repetição e Efetivada) com os padrões Casal / Conta
+      corrente / À vista. Na edição, os campos escondidos mantêm o valor salvo. */
   simple?: boolean;
   onDone: () => void;
 }) {
@@ -1021,8 +1021,8 @@ export function TransactionForm({
   );
 
   // ── Modo Simples: formulário curtinho ─────────────────────────────
-  // Só Descrição, Valor, Data, Categoria e Efetivada, com textos e
-  // botões maiores. O resto usa o padrão: Titular Casal, Conta
+  // Só Descrição, Valor, Data, Categoria, Repetição e Efetivada, com
+  // textos e botões maiores. O resto usa o padrão: Titular Casal, Conta
   // corrente, À vista (sem parcelas), sem subcategoria/encargos/
   // desconto. Na edição, os campos escondidos mantêm o valor salvo
   // (o estado foi iniciado a partir do lançamento). Transferência não
@@ -1122,6 +1122,43 @@ export function TransactionForm({
               })}
             />
           </div>
+
+          {/* Repetição (só na criação — mesmo controle do formulário
+              completo: repete o lançamento nos meses seguintes, um por
+              mês, no mesmo grupo). */}
+          {showRepeat && (
+            <div>
+              <span className={labelClsBig}>Repetição</span>
+              <div className="flex items-center gap-2">
+                <AppSelect
+                  label="Repetição"
+                  value={repeatMode}
+                  onChange={(v) => setRepeatMode(v as 'none' | 'monthly')}
+                  options={[
+                    { value: 'none', label: 'Não recorrente', icon: <Repeat /> },
+                    { value: 'monthly', label: 'Repetir mensalmente por N meses', icon: <Repeat /> },
+                  ]}
+                  className="flex-1"
+                />
+                {repeatMode === 'monthly' && (
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={repeatStr}
+                    onChange={(e) => setRepeatStr(e.target.value.replace(/[^\d]/g, ''))}
+                    placeholder="1"
+                    aria-label="Quantidade de meses"
+                    className={`${inputClsBig} w-20 text-center`}
+                  />
+                )}
+              </div>
+              {repeatMode === 'monthly' && repeatN > 1 && (
+                <p className="mt-1.5 text-xs text-slate-500 dark:text-zinc-400">
+                  O lançamento se repetirá por {repeatN} meses, a partir desta data.
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Efetivada */}
           <Toggle

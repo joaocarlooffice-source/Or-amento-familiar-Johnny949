@@ -112,6 +112,32 @@ describe('expandNewTransaction — status das parcelas', () => {
     );
   });
 
+  it('receita com repetição mensal por 3 meses: gera 3 receitas, uma por mês, no mesmo grupo', () => {
+    const txs = expandNewTransaction(
+      baseTx({ type: 'receita', categoryId: 'cat-minha-renda', repeatMonths: 3 }),
+      NOW,
+    );
+    assert.equal(txs.length, 3);
+    assert.deepEqual(
+      txs.map((t) => t.date),
+      ['2027-01-10', '2027-02-10', '2027-03-10'],
+    );
+    assert.deepEqual(
+      txs.map((t) => t.description),
+      ['Faculdade (1/3)', 'Faculdade (2/3)', 'Faculdade (3/3)'],
+    );
+    assert.deepEqual(
+      txs.map((t) => t.recurring?.installmentNumber),
+      [1, 2, 3],
+    );
+    assert.ok(txs.every((t) => t.type === 'receita'));
+    assert.ok(txs.every((t) => t.amount === 300));
+    const groupId = txs[0].recurring?.groupId;
+    assert.ok(groupId);
+    assert.ok(txs.every((t) => t.recurring?.groupId === groupId));
+    assert.equal(new Set(txs.map((t) => t.id)).size, 3);
+  });
+
   it('parcela inicial fora de 1..N vira 1ª', () => {
     const txs = expandNewTransaction(baseTx({ installments: 3, firstInstallment: 9 }), NOW);
     assert.equal(txs.length, 3);

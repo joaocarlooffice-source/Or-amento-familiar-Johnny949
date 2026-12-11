@@ -606,7 +606,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (scope === 'following') {
         dispatch({ type: 'DELETE_TX_AND_FOLLOWING', id: tx.id });
         toast({
-          title: 'Parcelas excluídas',
+          title: tx.type === 'receita' ? 'Receitas excluídas' : 'Parcelas excluídas',
           description: `${tx.description} · esta e mais ${followingCount} futura${followingCount === 1 ? '' : 's'}`,
           kind: 'success',
         });

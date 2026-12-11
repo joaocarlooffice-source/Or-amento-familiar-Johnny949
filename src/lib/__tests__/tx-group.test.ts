@@ -15,12 +15,12 @@ import assert from 'node:assert/strict';
 import { followingGroupTransactions } from '../tx-group.js';
 import type { Transaction } from '../../types/index.js';
 
-function tx(id: string, groupId: string | undefined, num: number | undefined): Transaction {
+function tx(id: string, groupId: string | undefined, num: number | undefined, type: 'receita' | 'despesa' = 'despesa'): Transaction {
   return {
     id,
     description: `Parcela ${num ?? '-'}`,
     amount: 100,
-    type: 'despesa',
+    type,
     categoryId: 'cat',
     owner: 'casal',
     date: '2027-01-10',
@@ -73,5 +73,22 @@ describe('followingGroupTransactions', () => {
   it('lançamento sem número de parcela não puxa ninguém como seguinte', () => {
     const all = [tx('a1', GROUP_A, undefined), tx('a2', GROUP_A, 2)];
     assert.deepEqual(followingGroupTransactions(all, all[0]).map((t) => t.id), ['a2']);
+  });
+
+  it('vale também para receita recorrente: da 1ª retorna a 2ª e a 3ª', () => {
+    const all = [
+      tx('r1', GROUP_A, 1, 'receita'),
+      tx('r2', GROUP_A, 2, 'receita'),
+      tx('r3', GROUP_A, 3, 'receita'),
+    ];
+    assert.deepEqual(
+      followingGroupTransactions(all, all[0]).map((t) => t.id),
+      ['r2', 'r3'],
+    );
+    assert.deepEqual(
+      followingGroupTransactions(all, all[1]).map((t) => t.id),
+      ['r3'],
+    );
+    assert.deepEqual(followingGroupTransactions(all, all[2]), []);
   });
 });
