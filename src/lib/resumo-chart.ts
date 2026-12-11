@@ -68,9 +68,9 @@ export function saveResumoChartType(type: ResumoChartType): void {
 }
 
 /**
- * Período do gráfico do Resumo: os últimos N meses até o último mês com
- * lançamentos, tudo, ou um intervalo personalizado escolhido em
- * "Período de:" (de um mês a outro).
+ * Período do gráfico do Resumo: os próximos N meses a partir do mês
+ * atual, tudo (do primeiro ao último mês com lançamentos), ou um
+ * intervalo personalizado escolhido em "Período de:" (de um mês a outro).
  */
 export type ResumoChartPeriod = '6' | '12' | '24' | 'tudo' | 'personalizado';
 
@@ -386,11 +386,12 @@ function lastDayISO(year: number, month: number): string {
 }
 
 /**
- * Série mensal do gráfico do Resumo. A janela começa sempre 3 meses
- * antes do mês atual, com o período definindo quantos meses no total
- * a partir daí, limitado ao último mês com lançamentos (parcelas
- * projetadas incluídas). No período personalizado ("Período de:"), a
- * janela é exatamente o intervalo escolhido, de um mês a outro.
+ * Série mensal do gráfico do Resumo. A janela começa sempre NO MÊS
+ * ATUAL e vai para frente: 6 meses = atual + 5, 12 = atual + 11,
+ * 24 = atual + 23, limitada ao último mês com lançamentos (parcelas
+ * projetadas incluídas). Em "Tudo", do primeiro ao último mês com
+ * lançamentos. No período personalizado ("Período de:"), a janela é
+ * exatamente o intervalo escolhido, de um mês a outro.
  * Com includeFuture desligado, a série vai só até o mês atual e conta
  * só o realizado (pendente/atrasado fica fora, inclusive do acumulado).
  * Transferências e ignorados ficam fora, como no resto do app. O
@@ -427,9 +428,10 @@ export function buildResumoSeries(
   const period = opts?.period ?? DEFAULT_RESUMO_CHART_PERIOD;
   const customRange = opts?.customRange;
   // Janela do gráfico: no período personalizado, exatamente o intervalo
-  // escolhido ("De" a "Até"); nos períodos fixos, começa sempre 3 meses
-  // antes do mês atual, com o período definindo quantos meses no total
-  // a partir daí, limitado ao último mês com lançamentos.
+  // escolhido ("De" a "Até"); nos períodos fixos, começa NO MÊS ATUAL
+  // e vai para frente (6 = atual + 5, 12 = atual + 11, 24 = atual + 23),
+  // limitada ao último mês com lançamentos; em "Tudo", do primeiro ao
+  // último mês com lançamentos.
   let startKey: number;
   let endKey: number;
   if (period === 'personalizado' && customRange) {
@@ -439,11 +441,21 @@ export function buildResumoSeries(
     // Sem os meses futuros, a série termina no mês atual.
     if (!includeFuture) endKey = Math.min(endKey, curKey);
     if (startKey > endKey) startKey = endKey;
+  } else if (period === 'tudo') {
+    // Primeiro mês com lançamentos (ou o mês atual, sem lançamentos).
+    let firstKey = curKey;
+    for (const t of valid) {
+      const tm = txMonth(t);
+      const k = monthKey(tm.year, tm.month);
+      if (k < firstKey) firstKey = k;
+    }
+    startKey = firstKey;
+    endKey = lastKey;
   } else {
     const fixed: ResumoChartPeriod =
       period === 'personalizado' ? DEFAULT_RESUMO_CHART_PERIOD : period;
-    startKey = curKey - 3;
-    endKey = fixed === 'tudo' ? lastKey : Math.min(startKey + Number(fixed) - 1, lastKey);
+    startKey = curKey;
+    endKey = Math.min(curKey + Number(fixed) - 1, lastKey);
   }
   const sorted = [...valid].sort((a, b) => a.date.localeCompare(b.date));
   const points: ResumoMonthPoint[] = [];

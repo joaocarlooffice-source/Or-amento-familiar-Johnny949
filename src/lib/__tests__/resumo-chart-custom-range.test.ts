@@ -114,12 +114,41 @@ describe('período personalizado ("Período de:") do gráfico do Resumo', () => 
     assert.equal(series[series.length - 1].key, iso(now.getFullYear(), now.getMonth() + 1));
   });
 
-  it('período fixo "6" continua ancorado 3 meses antes do mês atual', () => {
+  it('período fixo "6" começa no mês atual e vai 5 meses para frente', () => {
     const now = new Date();
-    const start = key(now.getFullYear(), now.getMonth() + 1) - 3;
+    const cur = key(now.getFullYear(), now.getMonth() + 1);
+    const last = Math.min(cur + 5, key(2028, 2));
     const series = buildResumoSeries(makeState(), { period: '6' });
-    assert.equal(series.length, 6);
-    assert.equal(series[0].key, iso(Math.floor(start / 12), (start % 12) + 1));
+    assert.equal(series[0].key, iso(now.getFullYear(), now.getMonth() + 1));
+    assert.equal(series[series.length - 1].key, iso(Math.floor(last / 12), (last % 12) + 1));
+  });
+
+  it('período fixo "12" começa no mês atual e vai 11 meses para frente', () => {
+    const now = new Date();
+    const cur = key(now.getFullYear(), now.getMonth() + 1);
+    const last = Math.min(cur + 11, key(2028, 2));
+    const series = buildResumoSeries(makeState(), { period: '12' });
+    assert.equal(series[0].key, iso(now.getFullYear(), now.getMonth() + 1));
+    assert.equal(series[series.length - 1].key, iso(Math.floor(last / 12), (last % 12) + 1));
+  });
+
+  it('"Tudo" vai do primeiro ao último mês com lançamentos', () => {
+    const series = buildResumoSeries(makeState(), { period: 'tudo' });
+    assert.equal(series[0].key, '2026-06');
+    assert.equal(series[series.length - 1].key, '2028-02');
+  });
+
+  it('período fixo "6" sem meses futuros mostra só o mês atual', () => {
+    const now = new Date();
+    const series = buildResumoSeries(makeState(), { period: '6', includeFuture: false });
+    assert.deepEqual(series.map((p) => p.key), [iso(now.getFullYear(), now.getMonth() + 1)]);
+  });
+
+  it('"Tudo" sem meses futuros termina no mês atual', () => {
+    const now = new Date();
+    const series = buildResumoSeries(makeState(), { period: 'tudo', includeFuture: false });
+    assert.equal(series[0].key, '2026-06');
+    assert.equal(series[series.length - 1].key, iso(now.getFullYear(), now.getMonth() + 1));
   });
 
   it('formatResumoCustomRange', () => {

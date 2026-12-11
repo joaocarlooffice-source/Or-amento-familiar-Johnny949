@@ -615,17 +615,19 @@ export function ResumoChart() {
   /** Limites do seletor "Período de:" (primeiro ao último mês com lançamentos). */
   const dataBounds = useMemo(() => resumoChartDataBounds(state), [state]);
 
-  /** Janela exibida hoje — rascunho inicial da caixinha "Período de:". */
-  const seriesRange: ResumoChartCustomRange = useMemo(
-    () =>
-      series.length > 0
-        ? { from: series[0].key, to: series[series.length - 1].key }
-        : {
-            from: monthKeyToISO(dataBounds.firstKey),
-            to: monthKeyToISO(dataBounds.lastKey),
-          },
-    [series, dataBounds],
-  );
+  /**
+   * Rascunho inicial da caixinha "Período de:": "De" é o mês atual e
+   * "Até" é o último mês da janela exibida (com intervalo guardado, a
+   * caixinha abre com ele em vez deste rascunho).
+   */
+  const seriesRange: ResumoChartCustomRange = useMemo(() => {
+    const now = new Date();
+    const curISO = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    return {
+      from: curISO,
+      to: series.length > 0 ? series[series.length - 1].key : monthKeyToISO(dataBounds.lastKey),
+    };
+  }, [series, dataBounds]);
 
   /** Média mensal de receitas e despesas do período visível. */
   const averages = useMemo(() => {
