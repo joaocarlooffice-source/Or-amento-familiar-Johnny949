@@ -9,6 +9,7 @@ import {
   Database,
   Download,
   GitBranch,
+  LayoutDashboard,
   Lock,
   Moon,
   Palette,
@@ -18,6 +19,7 @@ import {
   RefreshCw,
   Settings,
   Share2,
+  Smartphone,
   Sun,
   Tags,
   Trash2,
@@ -26,7 +28,7 @@ import {
   Users,
   Zap,
 } from 'lucide-react';
-import { useApp, transactionsToCSV, type ThemeMode } from '../store/AppContext';
+import { useApp, transactionsToCSV, type InterfaceMode, type ThemeMode } from '../store/AppContext';
 import { ACCENTS, NEON_ACCENTS } from '../lib/theme';
 import type { ResumoChartColors } from '../lib/resumo-chart';
 import { useGithubSync } from '../lib/github-sync-contract';
@@ -101,7 +103,7 @@ function SectionTitle({ icon: Icon, title, description }: { icon: typeof Users; 
 }
 
 export function Config() {
-  const { state, dispatch, toast, themeMode, setThemeMode, accent, setAccent, chartColors, setChartColors, setPage } = useApp();
+  const { state, dispatch, toast, themeMode, setThemeMode, interfaceMode, setInterfaceMode, accent, setAccent, chartColors, setChartColors, setPage } = useApp();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const shareFileInputRef = useRef<HTMLInputElement>(null);
   const [sharePreview, setSharePreview] = useState<ParsedShare | null>(null);
@@ -524,6 +526,71 @@ export function Config() {
             </span>
           </button>
         </div>
+      </Card>
+
+      {/* (a0a) Modo de interface: Simples ou Completo */}
+      <Card className="space-y-4 p-4 sm:p-5">
+        <SectionTitle
+          icon={Smartphone}
+          title="Modo de interface"
+          description="Simples: só o essencial — resumo do mês, receitas, despesas e lançamentos, com letras e botões maiores e um formulário curtinho. Completo: o app como é hoje, com gráficos, metas, calendário e todas as opções. A escolha vale para este aparelho."
+        />
+        <div className="grid gap-2 sm:grid-cols-2" role="group" aria-label="Modo de interface">
+          {(
+            [
+              {
+                id: 'simples',
+                label: 'Simples',
+                desc: 'Só o essencial, letras maiores e formulário curto.',
+                icon: Smartphone,
+              },
+              {
+                id: 'completo',
+                label: 'Completo',
+                desc: 'Tudo como é hoje: gráficos, metas e opções avançadas.',
+                icon: LayoutDashboard,
+              },
+            ] as { id: InterfaceMode; label: string; desc: string; icon: typeof Smartphone }[]
+          ).map(({ id, label, desc, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setInterfaceMode(id)}
+              aria-pressed={interfaceMode === id}
+              className={`flex items-start gap-3 rounded-xl border px-4 py-3.5 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                interfaceMode === id
+                  ? 'border-accent-tint bg-accent-soft'
+                  : 'border-slate-200 hover:bg-slate-50 dark:border-zinc-700 dark:hover:bg-zinc-800'
+              }`}
+            >
+              <span
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                  interfaceMode === id ? 'bg-accent text-white' : 'bg-slate-100 text-slate-500 dark:bg-zinc-800 dark:text-zinc-400'
+                }`}
+              >
+                <Icon className="h-5 w-5" />
+              </span>
+              <span className="min-w-0">
+                <span
+                  className={`flex items-center gap-1.5 text-sm font-semibold ${
+                    interfaceMode === id ? 'text-accent' : 'text-slate-700 dark:text-zinc-200'
+                  }`}
+                >
+                  {label}
+                  {interfaceMode === id && <Check className="h-4 w-4" strokeWidth={3} />}
+                </span>
+                <span className="mt-0.5 block text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
+                  {desc}
+                </span>
+              </span>
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-slate-500 dark:text-zinc-400">
+          {interfaceMode === 'simples'
+            ? 'Modo Simples ativo: o menu mostra só Resumo, Receitas, Despesas e Lançamentos. Para voltar ao modo completo, use o item “Modo completo” no fim do menu ou esta mesma opção aqui.'
+            : 'Modo Completo ativo: nada muda no app.'}
+        </p>
       </Card>
 
       {/* (a0b) Gráfico do Resumo */}

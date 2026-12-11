@@ -85,13 +85,21 @@ export function QuickAddMenu({
   onClose,
   onSelect,
   anchor = 'fab',
+  simple = false,
 }: {
   open: boolean;
   onClose: () => void;
   onSelect: (choice: QuickAddChoice) => void;
   anchor?: QuickAddAnchor;
+  /** Modo Simples: só Receita e Despesa (sem transferência nem cartão). */
+  simple?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Modo Simples: só Receita e Despesa — transferência e compra no
+  // cartão ficam no modo Completo.
+  const visibleOptions = simple
+    ? OPTIONS.filter((o) => o.choice.kind === 'receita' || o.choice.kind === 'despesa')
+    : OPTIONS;
 
   // Fecha ao tocar fora ou com Esc.
   useEffect(() => {
@@ -139,7 +147,7 @@ export function QuickAddMenu({
             Novo lançamento
           </p>
           <ul className="space-y-0.5">
-            {OPTIONS.map(({ choice, label, hint, icon: Icon, iconCls }, i) => (
+            {visibleOptions.map(({ choice, label, hint, icon: Icon, iconCls }, i) => (
               <motion.li
                 key={label}
                 initial={{ opacity: 0, y: 8 }}

@@ -29,6 +29,20 @@ import { loadResumoChartColors, saveResumoChartColors, type ResumoChartColors } 
 
 export type ThemeMode = 'claro' | 'escuro' | 'sistema' | 'pretao';
 
+/** Modo de interface: 'simples' mostra só o essencial (resumo, receitas,
+    despesas e lançamentos do mês, formulário curto); 'completo' é o app
+    como é hoje. Guardado só neste aparelho (localStorage). */
+export type InterfaceMode = 'simples' | 'completo';
+
+function loadInterfaceMode(): InterfaceMode {
+  try {
+    if (localStorage.getItem('orcamento-familiar:interface-mode') === 'simples') return 'simples';
+  } catch {
+    // armazenamento indisponível — segue com o padrão
+  }
+  return 'completo';
+}
+
 /** Lê o modo salvo; migra o formato antigo ('dark'/'light'). */
 function loadThemeMode(): ThemeMode {
   try {
@@ -269,6 +283,9 @@ interface AppContextValue {
   toggleDark: () => void;
   themeMode: ThemeMode;
   setThemeMode: (m: ThemeMode) => void;
+  /** Modo de interface (Simples / Completo) — só local, por aparelho. */
+  interfaceMode: InterfaceMode;
+  setInterfaceMode: (m: InterfaceMode) => void;
   accent: AccentId;
   setAccent: (a: AccentId) => void;
   /** Cores do gráfico do Resumo (tema ou neon) — só local, por aparelho. */
@@ -325,6 +342,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [privacy, setPrivacy] = useState(false);
   // ── Tema: modo claro/escuro/sistema + cor de destaque ──────────────────
   const [themeMode, setThemeModeState] = useState<ThemeMode>(loadThemeMode);
+  // ── Modo de interface: Simples (só o essencial) ou Completo ────────
+  const [interfaceMode, setInterfaceModeState] = useState<InterfaceMode>(loadInterfaceMode);
+  useEffect(() => {
+    try { localStorage.setItem('orcamento-familiar:interface-mode', interfaceMode); } catch { /* noop */ }
+  }, [interfaceMode]);
   const [systemDark, setSystemDark] = useState(
     () =>
       typeof window !== 'undefined' &&
@@ -797,6 +819,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [attemptPush, syncNow]);
 
   const setThemeMode = useCallback((m: ThemeMode) => setThemeModeState(m), []);
+  const setInterfaceMode = useCallback((m: InterfaceMode) => setInterfaceModeState(m), []);
   const toggleDark = useCallback(
     () =>
       setThemeModeState((cur) =>
@@ -815,6 +838,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     privacy, togglePrivacy: () => setPrivacy((p) => !p),
     dark, toggleDark,
     themeMode, setThemeMode,
+    interfaceMode, setInterfaceMode,
     accent, setAccent,
     chartColors, setChartColors,
     toast, toasts, dismissToast: (id) => setToasts((prev) => prev.filter((x) => x.id !== id)),
@@ -824,7 +848,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     syncNow, saveGithubConfig, clearGithubConfig,
     conflict, resolveConflict,
     dismissGithubSetup, showGithubSetup, setShowGithubSetup,
-  }), [state, page, privacy, dark, toggleDark, themeMode, setThemeMode, accent, setAccent, chartColors, setChartColors, toast, toasts, quickOpen, setQuickOpen, quickPreset, openQuickAdd, editingTx,
+  }), [state, page, privacy, dark, toggleDark, themeMode, setThemeMode, interfaceMode, setInterfaceMode, accent, setAccent, chartColors, setChartColors, toast, toasts, quickOpen, setQuickOpen, quickPreset, openQuickAdd, editingTx,
     pendingDelete, requestDeleteTx, confirmDeleteTx, cancelDeleteTx,
     syncStatus, syncError, githubConfig, githubRepoPrivate,
     syncNow, saveGithubConfig, clearGithubConfig, conflict, resolveConflict,

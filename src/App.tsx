@@ -68,7 +68,8 @@ function quickAddTitle(preset: { defaultType?: TxType; defaultCardId?: string } 
 }
 
 function TransactionModals() {
-  const { quickOpen, setQuickOpen, quickPreset, editingTx, setEditingTx } = useApp();
+  const { quickOpen, setQuickOpen, quickPreset, editingTx, setEditingTx, interfaceMode } = useApp();
+  const simples = interfaceMode === 'simples';
   return (
     <>
       <Modal
@@ -80,6 +81,7 @@ function TransactionModals() {
           key={`${quickPreset?.defaultType ?? ''}|${quickPreset?.defaultCardId ?? ''}`}
           defaultType={quickPreset?.defaultType}
           defaultCardId={quickPreset?.defaultCardId}
+          simple={simples}
           onDone={() => setQuickOpen(false)}
         />
       </Modal>
@@ -89,7 +91,7 @@ function TransactionModals() {
         title="Editar lançamento"
       >
         {editingTx && (
-          <TransactionForm initial={editingTx} onDone={() => setEditingTx(null)} />
+          <TransactionForm initial={editingTx} simple={simples} onDone={() => setEditingTx(null)} />
         )}
       </Modal>
     </>

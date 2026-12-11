@@ -211,7 +211,10 @@ function DetailTxRow({ tx, sign }: { tx: Transaction; sign: 1 | -1 }) {
 }
 
 export function Dashboard() {
-  const { state, setQuickOpen, setEditingTx, setPage, requestDeleteTx } = useApp();
+  const { state, setQuickOpen, setEditingTx, setPage, requestDeleteTx, interfaceMode } = useApp();
+  /** Modo Simples: só o essencial no Dashboard (3 números grandes +
+      lançamentos do mês); os blocos avançados somem. */
+  const simples = interfaceMode === 'simples';
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
@@ -317,7 +320,11 @@ export function Dashboard() {
   // Resumo: cartões visíveis e ordem das 3 células pequenas.
   const resumoHidden = (key: ResumoKey) => resumoConfig.hidden.includes(key);
   const visibleResumoCells = resumoConfig.order.filter((k) => !resumoConfig.hidden.includes(k));
-  const resumoAllHidden = resumoHidden('saldo-atual') && visibleResumoCells.length === 0;
+  // Modo Simples: sempre as 3 células essenciais, empilhadas em lista
+  // para os números ficarem grandes (ignora a personalização do Resumo).
+  const resumoCells: ResumoCellKey[] = simples ? ['receitas', 'despesas', 'saldo-mes'] : visibleResumoCells;
+  const resumoView = simples ? 'lista' : resumoConfig.view;
+  const resumoAllHidden = !simples && resumoHidden('saldo-atual') && visibleResumoCells.length === 0;
   const toggleResumoHidden = (key: ResumoKey) =>
     setResumoConfig((cur) => ({
       ...cur,
@@ -337,6 +344,8 @@ export function Dashboard() {
 
   // Uma célula pequena do resumo (botão que abre o detalhamento).
   const resumoCell = (key: ResumoCellKey) => {
+    // Modo Simples: números bem maiores (empilhados em lista).
+    const numCls = simples ? 'text-2xl' : 'text-base sm:text-lg';
     const baseCls =
       'rounded-2xl px-3 py-1 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent sm:text-left';
     if (key === 'receitas') {
@@ -351,7 +360,7 @@ export function Dashboard() {
           <span className="flex items-center justify-center gap-1 text-xs font-medium text-slate-500 sm:justify-start dark:text-zinc-400">
             <TrendingUp className="h-3.5 w-3.5 text-emerald-500" /> Receitas
           </span>
-          <span className="mt-0.5 block truncate text-base font-bold text-emerald-600 tabular-nums sm:text-lg dark:text-emerald-400">
+          <span className={`mt-0.5 block truncate ${numCls} font-bold text-emerald-600 tabular-nums dark:text-emerald-400`}>
             <Money value={summary.receitas} />
           </span>
           <span className="block truncate text-[11px] text-slate-400">
@@ -388,7 +397,7 @@ export function Dashboard() {
           <span className="flex items-center justify-center gap-1 text-xs font-medium text-slate-500 sm:justify-start dark:text-zinc-400">
             <TrendingDown className="h-3.5 w-3.5 text-rose-500" /> Despesas
           </span>
-          <span className="mt-0.5 block truncate text-base font-bold text-rose-600 tabular-nums sm:text-lg dark:text-rose-400">
+          <span className={`mt-0.5 block truncate ${numCls} font-bold text-rose-600 tabular-nums dark:text-rose-400`}>
             <Money value={summary.despesas} />
           </span>
           <span className="block truncate text-[11px]">
@@ -425,7 +434,7 @@ export function Dashboard() {
           <Landmark className="h-3.5 w-3.5 text-slate-400" /> Saldo do mês
         </span>
         <span
-          className={`mt-0.5 block truncate text-base font-bold tabular-nums sm:text-lg ${
+          className={`mt-0.5 block truncate ${numCls} font-bold tabular-nums ${
             split.saldoRealizado >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
           }`}
         >
@@ -587,7 +596,7 @@ export function Dashboard() {
         </Card>
       ) : (
       <section className="overflow-hidden rounded-3xl border border-slate-200/80 border-t-[3px] border-t-accent bg-white shadow-[0_1px_3px_rgba(15,23,42,0.06),0_8px_24px_-8px_rgba(15,23,42,0.10)] dark:border-zinc-800 dark:border-t-accent dark:bg-[#18181B]">
-        {!resumoHidden('saldo-atual') && (
+        {!simples && !resumoHidden('saldo-atual') && (
         <div className="bg-accent-softer px-5 pt-5 pb-4 sm:px-6">
           <div className="flex items-start justify-between gap-3">
             <button
@@ -636,20 +645,20 @@ export function Dashboard() {
           </div>
         </div>
         )}
-        {visibleResumoCells.length > 0 && (
+        {resumoCells.length > 0 && (
           <div
             className={`grid px-2 py-3 ${
-              resumoConfig.view === 'lista'
+              resumoView === 'lista'
                 ? 'divide-y divide-slate-100 dark:divide-zinc-800'
                 : 'divide-x divide-slate-100 dark:divide-zinc-800'
             }`}
             style={{
               gridTemplateColumns: `repeat(${
-                resumoConfig.view === 'lista' ? 1 : visibleResumoCells.length
+                resumoView === 'lista' ? 1 : resumoCells.length
               }, minmax(0, 1fr))`,
             }}
           >
-            {visibleResumoCells.map((key) => resumoCell(key))}
+            {resumoCells.map((key) => resumoCell(key))}
           </div>
         )}
       </section>
@@ -657,7 +666,9 @@ export function Dashboard() {
 
       {/* ── Configurar visão geral ───────────────────────────────
           Abre o modal com cartões, seções, atalhos, exibição e opções de
-          valores do Resumo. Vale só neste aparelho (localStorage). */}
+          valores do Resumo. Vale só neste aparelho (localStorage).
+          Modo Simples: escondido (o resumo simples é fixo). */}
+      {!simples && (
       <div className="flex justify-end">
         <button
           type="button"
@@ -667,19 +678,21 @@ export function Dashboard() {
           <Settings2 className="h-3.5 w-3.5" /> Configurar visão geral
         </button>
       </div>
+      )}
 
       {/* ── Evolução — receitas e despesas ─────────────────────
           Gráfico do Resumo: realizado x previsto, dos últimos meses
           até os próximos lançamentos. O tipo é trocado no próprio
           gráfico e fica salvo neste aparelho; as cores seguem a
-          configuração "Gráfico do Resumo" (tema ou neon). */}
-      <ResumoChart />
+          configuração "Gráfico do Resumo" (tema ou neon).
+          Modo Simples: escondido. */}
+      {!simples && <ResumoChart />}
 
       {/* ── Alerta de pendentes ──────────────────────────────────
           Só aparece quando há despesas pendentes no mês exibido.
           "Verificar" leva para Despesas já filtrada (pendente + atrasado,
           no mesmo mês) — ver o handoff em lib/txmonth-handoff.ts. */}
-      {!resumoHidden('alerta-pendentes') && pendentesMes.count > 0 && (
+      {!simples && !resumoHidden('alerta-pendentes') && pendentesMes.count > 0 && (
         <Card className="border-amber-200/80 p-4 sm:p-5 dark:border-amber-500/30">
           <div className="flex flex-wrap items-center gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400">
@@ -714,7 +727,7 @@ export function Dashboard() {
           Atalhos para Contas, Gráficos e Calendário; cada um pode ser
           ligado/desligado em "Configurar visão geral". A linha some
           quando os três atalhos estão desligados. */}
-      {(['atalho-contas', 'atalho-graficos', 'atalho-calendario'] as AtalhoKey[]).some(
+      {!simples && (['atalho-contas', 'atalho-graficos', 'atalho-calendario'] as AtalhoKey[]).some(
         (k) => !resumoConfig.hidden.includes(k),
       ) && (
           <div className="flex flex-wrap gap-2">
@@ -752,7 +765,7 @@ export function Dashboard() {
           % economizada no mês, com as receitas/despesas consideradas.
           A engrenagem abre a mesma tela "Configurar visão geral" — as
           opções de valores são as mesmas do Resumo, sem duplicar telas. */}
-      {!resumoHidden('economia') && (
+      {!simples && !resumoHidden('economia') && (
         <Card className="p-4 sm:p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -995,7 +1008,7 @@ export function Dashboard() {
           Cada cartão é um cartão com a fatura do mês e o uso do limite;
           a reserva aparece junto, com o progresso das metas. A seção pode
           ser ocultada em "Configurar visão geral". */}
-      {!resumoHidden('contas-cartoes') && (
+      {!simples && !resumoHidden('contas-cartoes') && (
       <section aria-label="Contas e cartões">
         <div className="mb-2 flex items-center justify-between">
           <h2 className="font-semibold text-slate-900 dark:text-white">Contas e cartões</h2>
@@ -1157,7 +1170,10 @@ export function Dashboard() {
 
       {/* ── Gastos por categoria ────────────────────────────────
           Lista com ícone, barra de progresso e valor (estilo MF),
-          mantendo o donut clicável e o filtro por categoria. */}
+          mantendo o donut clicável e o filtro por categoria.
+          Modo Simples: escondido (junto com Evolução no ano e
+          Comprometimento da renda, que vivem no mesmo grid). */}
+      {!simples && (
       <div className="grid gap-5 lg:grid-cols-5">
         <Card className="p-4 rounded-3xl sm:p-5 lg:col-span-2">
           <h2 className="font-semibold text-slate-900 dark:text-white">Gastos por categoria</h2>
@@ -1381,8 +1397,11 @@ export function Dashboard() {
           </div>
         </Card>
       </div>
+      )}
 
-      {/* ── Planejado vs Realizado ────────────────────────────── */}
+      {/* ── Planejado vs Realizado ──────────────────────────────
+          Modo Simples: escondido. */}
+      {!simples && (
       <Card className="p-4 rounded-3xl sm:p-5">
         <h2 className="font-semibold text-slate-900 dark:text-white">Planejado vs Realizado</h2>
         <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -1431,11 +1450,13 @@ export function Dashboard() {
           </ul>
         )}
       </Card>
+      )}
 
       {/* ── Últimas despesas ───────────────────────────────────
           As despesas mais recentes (qualquer mês), com seletor de
-          quantidade: 5, 10 ou 15 lançamentos. */}
-      {!resumoHidden('ultimas') && (
+          quantidade: 5, 10 ou 15 lançamentos.
+          Modo Simples: escondido (a lista do mês já está abaixo). */}
+      {!simples && !resumoHidden('ultimas') && (
         <Card className="p-4 rounded-3xl sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>

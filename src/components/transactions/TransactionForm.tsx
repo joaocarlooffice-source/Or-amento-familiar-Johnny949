@@ -79,6 +79,11 @@ const TYPE_OPTIONS: { value: TxType; label: string; activeCls: string }[] = [
 const inputCls =
   'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/30 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white';
 
+const inputClsBig =
+  'w-full rounded-xl border border-slate-200 bg-white px-3 py-3.5 text-base text-slate-900 outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/30 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white';
+
+const labelClsBig = 'mb-1.5 block text-sm font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400';
+
 const labelCls = 'mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-zinc-400';
 
 /** Chave liga/desliga com micro-animação do botão. */
@@ -184,6 +189,7 @@ export function TransactionForm({
   defaultDate,
   defaultCardId,
   defaultType,
+  simple = false,
   onDone,
 }: {
   initial?: Transaction | null;
@@ -191,6 +197,10 @@ export function TransactionForm({
   defaultCardId?: string;
   /** Modo inicial (o menu do + abre o formulário já no modo certo). */
   defaultType?: TxType;
+  /** Modo Simples: formulário curtinho (Descrição, Valor, Data,
+      Categoria, Efetivada) com os padrões Casal / Conta corrente /
+      À vista. Na edição, os campos escondidos mantêm o valor salvo. */
+  simple?: boolean;
   onDone: () => void;
 }) {
   const { state, dispatch, toast } = useApp();
@@ -219,7 +229,7 @@ export function TransactionForm({
     );
   });
   const [categoryId, setCategoryId] = useState(initial?.categoryId ?? '');
-  const [owner, setOwner] = useState<Owner>(initial?.owner ?? 'eu');
+  const [owner, setOwner] = useState<Owner>(initial?.owner ?? (simple ? 'casal' : 'eu'));
   const [date, setDate] = useState(initial?.date ?? defaultDate ?? toISODate(new Date()));
   const [efetivada, setEfetivada] = useState(initial ? initial.status === 'pago' : true);
   // "Efetivar" (só na criação parcelada com Efetivada ligada): false =
@@ -787,6 +797,217 @@ export function TransactionForm({
           : 'Valor';
   const calcInitial =
     calcField === 'charges' ? chargesStr : calcField === 'discount' ? discountStr : amountStr;
+
+  // ── Elementos compartilhados ───────────────────────────────────────
+  // Calculadora e pop-up de status de parcela: usados pelo formulário
+  // completo E pelo formulário simples (retorno antecipado abaixo) —
+  // definidos uma só vez para não duplicar o JSX.
+  const calculatorEl = (
+    <AmountCalculator
+      open={calcField !== null}
+      initialValue={calcInitial}
+      title={calcTitle}
+      onConfirm={(value) => {
+        const formatted = formatAmountInput(value);
+        if (calcField === 'charges') setChargesStr(formatted);
+        else if (calcField === 'discount') setDiscountStr(formatted);
+        else setAmountStr(formatted);
+        setCalcField(null);
+      }}
+      onClose={() => setCalcField(null)}
+    />
+  );
+  const statusModalEl = (
+    <Modal
+      open={pendingStatusEdit !== null}
+      onClose={() => setPendingStatusEdit(null)}
+      title="Aplicar também às parcelas seguintes?"
+    >
+      {pendingStatusEdit && (
+        <div className="space-y-4">
+          <p className="text-sm leading-relaxed text-slate-600 dark:text-zinc-300">
+            Você marcou{' '}
+            <strong className="text-slate-800 dark:text-zinc-100">
+              “{pendingStatusEdit.tx.description}”
+            </strong>{' '}
+            como {pendingStatusEdit.status === 'pago' ? 'Paga' : 'Pendente'}. Aplicar o mesmo
+            status às próximas {pendingStatusEdit.followingCount} parcela
+            {pendingStatusEdit.followingCount === 1 ? '' : 's'}?
+          </p>
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => confirmStatusEdit('only')}
+              className="w-full rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.98]"
+            >
+              Só esta parcela
+            </button>
+            <button
+              type="button"
+              onClick={() => confirmStatusEdit('following')}
+              className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.98] dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              Esta e as seguintes
+            </button>
+            <button
+              type="button"
+              onClick={() => setPendingStatusEdit(null)}
+              className="w-full rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-500 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:text-slate-400 dark:hover:bg-zinc-800"
+            >
+              Cancelar
+            </button>
+          </div>
+          <p className="text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
+            As outras alterações valem só para esta parcela; as parcelas anteriores nunca mudam.
+          </p>
+        </div>
+      )}
+    </Modal>
+  );
+
+  // ── Modo Simples: formulário curtinho ─────────────────────────────
+  // Só Descrição, Valor, Data, Categoria e Efetivada, com textos e
+  // botões maiores. O resto usa o padrão: Titular Casal, Conta
+  // corrente, À vista (sem parcelas), sem subcategoria/encargos/
+  // desconto. Na edição, os campos escondidos mantêm o valor salvo
+  // (o estado foi iniciado a partir do lançamento). Transferência não
+  // entra no simples: editar uma transferência abre o formulário
+  // completo (o tipo pode ser receita ou despesa aqui).
+  if (simple && type !== 'transferencia') {
+    return (
+      <>
+        <form onSubmit={handleSubmit} className="space-y-5">
+          {/* Tipo: só Receita / Despesa */}
+          <div
+            role="group"
+            aria-label="Tipo de lançamento"
+            className="grid grid-cols-2 gap-1 rounded-2xl border border-slate-200/80 bg-slate-50 p-1 dark:border-zinc-800 dark:bg-zinc-800/50"
+          >
+            {(
+              [
+                { value: 'receita', label: 'Receita' },
+                { value: 'despesa', label: 'Despesa' },
+              ] as const
+            ).map((opt) => {
+              const active = type === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => changeType(opt.value)}
+                  aria-pressed={active}
+                  className={`rounded-xl px-2 py-3 text-base font-semibold transition active:scale-[0.97] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                    active
+                      ? opt.value === 'receita'
+                        ? 'bg-emerald-500 text-white shadow-sm'
+                        : 'bg-rose-500 text-white shadow-sm'
+                      : 'text-slate-500 hover:text-slate-700 dark:text-zinc-400 dark:hover:text-zinc-200'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Descrição */}
+          <div>
+            <label htmlFor="tx-desc" className={labelClsBig}>
+              Descrição
+            </label>
+            <input
+              id="tx-desc"
+              type="text"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Ex.: Supermercado, Salário"
+              autoFocus
+              className={inputClsBig}
+            />
+          </div>
+
+          {/* Valor grande */}
+          <AmountField
+            id="tx-amount"
+            label="Valor"
+            value={amountStr}
+            onChange={setAmountStr}
+            calcEnabled={calcEnabled}
+            onOpenCalc={() => setCalcField('amount')}
+          />
+
+          {/* Data */}
+          <div>
+            <label htmlFor="tx-date" className={labelClsBig}>
+              Data
+            </label>
+            <input
+              id="tx-date"
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className={inputClsBig}
+            />
+          </div>
+
+          {/* Categoria */}
+          <div>
+            <label htmlFor="tx-category" className={labelClsBig}>
+              Categoria
+            </label>
+            <AppSelect
+              id="tx-category"
+              label="Categoria"
+              value={effectiveCategoryId}
+              onChange={setCategoryId}
+              placeholder="Nenhuma categoria"
+              options={visibleCategories.map((c) => {
+                const Icon = categoryIcon(c.icon);
+                return { value: c.id, label: c.name, icon: <Icon /> };
+              })}
+            />
+          </div>
+
+          {/* Efetivada */}
+          <Toggle
+            checked={efetivada}
+            onChange={setEfetivada}
+            label="Efetivada"
+            hint={
+              efetivada
+                ? 'Ligada: o lançamento entra como Pago.'
+                : isEditing && initial.status === 'atrasado'
+                  ? 'Desligada: ao salvar, o lançamento continua como Atrasado.'
+                  : 'Desligada: o lançamento entra como Pendente.'
+            }
+          />
+
+          <p className="text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
+            Titular: Casal · Conta corrente · À vista (sem parcelas). Para mudar esses e outros
+            detalhes, volte ao modo Completo em Configurações.
+          </p>
+
+          <div className="flex gap-3 pt-1">
+            <button
+              type="button"
+              onClick={onDone}
+              className="rounded-xl border border-slate-200 px-4 py-3.5 text-base font-semibold text-slate-600 transition hover:bg-slate-50 active:scale-[0.98] dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              className="flex-1 rounded-xl bg-accent px-5 py-3.5 text-base font-semibold text-white transition hover:bg-accent-hover active:scale-[0.98]"
+            >
+              {isEditing ? 'Salvar alterações' : 'Salvar lançamento'}
+            </button>
+          </div>
+        </form>
+        {calculatorEl}
+        {statusModalEl}
+      </>
+    );
+  }
 
   return (
     <>
@@ -1458,67 +1679,11 @@ export function TransactionForm({
       </div>
 
       {/* Calculadora embutida */}
-      <AmountCalculator
-        open={calcField !== null}
-        initialValue={calcInitial}
-        title={calcTitle}
-        onConfirm={(value) => {
-          const formatted = formatAmountInput(value);
-          if (calcField === 'charges') setChargesStr(formatted);
-          else if (calcField === 'discount') setDiscountStr(formatted);
-          else setAmountStr(formatted);
-          setCalcField(null);
-        }}
-        onClose={() => setCalcField(null)}
-      />
+      {calculatorEl}
       </form>
 
       {/* Pop-up: mudar o Efetivada de uma parcela com seguintes */}
-      <Modal
-        open={pendingStatusEdit !== null}
-        onClose={() => setPendingStatusEdit(null)}
-        title="Aplicar também às parcelas seguintes?"
-      >
-        {pendingStatusEdit && (
-          <div className="space-y-4">
-            <p className="text-sm leading-relaxed text-slate-600 dark:text-zinc-300">
-              Você marcou{' '}
-              <strong className="text-slate-800 dark:text-zinc-100">
-                “{pendingStatusEdit.tx.description}”
-              </strong>{' '}
-              como {pendingStatusEdit.status === 'pago' ? 'Paga' : 'Pendente'}. Aplicar o mesmo
-              status às próximas {pendingStatusEdit.followingCount} parcela
-              {pendingStatusEdit.followingCount === 1 ? '' : 's'}?
-            </p>
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => confirmStatusEdit('only')}
-                className="w-full rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-accent-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.98]"
-              >
-                Só esta parcela
-              </button>
-              <button
-                type="button"
-                onClick={() => confirmStatusEdit('following')}
-                className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.98] dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
-              >
-                Esta e as seguintes
-              </button>
-              <button
-                type="button"
-                onClick={() => setPendingStatusEdit(null)}
-                className="w-full rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-500 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:text-zinc-400 dark:hover:bg-zinc-800"
-              >
-                Cancelar
-              </button>
-            </div>
-            <p className="text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
-              As outras alterações valem só para esta parcela; as parcelas anteriores nunca mudam.
-            </p>
-          </div>
-        )}
-      </Modal>
+      {statusModalEl}
     </>
   );
 }

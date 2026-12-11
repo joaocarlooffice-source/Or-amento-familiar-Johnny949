@@ -15,6 +15,7 @@ import {
   Info,
   Landmark,
   LayoutDashboard,
+  LayoutGrid,
   Menu,
   Moon,
   Palette,
@@ -72,6 +73,8 @@ interface DrawerEntry {
   icon: typeof LayoutDashboard;
   page?: PageKey;
   about?: boolean;
+  /** Ação especial (não navega): 'modo-completo' volta ao modo Completo. */
+  action?: 'modo-completo';
 }
 
 interface DrawerSection {
@@ -116,7 +119,7 @@ const DRAWER_SECTIONS: DrawerSection[] = [
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { state, page, setPage, privacy, togglePrivacy, dark, toggleDark, themeMode, openQuickAdd, accent, setAccent } =
+  const { state, page, setPage, privacy, togglePrivacy, dark, toggleDark, themeMode, openQuickAdd, accent, setAccent, interfaceMode, setInterfaceMode } =
     useApp();
   const { syncStatus, syncNow } = useGithubSync();
   const [collapsed, setCollapsed] = useState(false);
@@ -172,6 +175,30 @@ export function AppShell({ children }: { children: ReactNode }) {
     setDrawerOpen(false);
     setAboutOpen(true);
   };
+
+  // ── Modo Simples ────────────────────────────────────────────────────
+  // Páginas que existem no menu simples: Resumo, Receitas, Despesas,
+  // Lançamentos e Configurações (esta última para poder voltar ao
+  // Completo). No fim do menu simples fica o item "Modo completo".
+  const SIMPLE_PAGES: PageKey[] = ['dashboard', 'receitas', 'despesas', 'lancamentos', 'config'];
+  const simples = interfaceMode === 'simples';
+  const navItems = simples ? NAV_ITEMS.filter((i) => SIMPLE_PAGES.includes(i.key)) : NAV_ITEMS;
+  const drawerSections: DrawerSection[] = simples
+    ? [
+        { entries: DRAWER_SECTIONS[0].entries.filter((e) => e.page && SIMPLE_PAGES.includes(e.page)) },
+        {
+          entries: [
+            { label: 'Configurações', icon: Settings, page: 'config' },
+            { label: 'Modo completo', icon: LayoutGrid, action: 'modo-completo' },
+          ],
+        },
+      ]
+    : DRAWER_SECTIONS;
+
+  // Se a página atual não existe no menu simples, volta ao Resumo.
+  useEffect(() => {
+    if (simples && !SIMPLE_PAGES.includes(page as PageKey)) setPage('dashboard');
+  }, [simples, page, setPage]);
 
   // Fecha o seletor de cor ao clicar fora ou apertar Esc.
   useEffect(() => {
@@ -235,7 +262,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
 
           <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-2" aria-label="Navegação principal">
-            {NAV_ITEMS.map(({ key, label, icon: Icon }) => (
+            {navItems.map(({ key, label, icon: Icon }) => (
               <button
                 key={key}
                 type="button"
@@ -461,7 +488,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </div>
 
               <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Menu">
-                {DRAWER_SECTIONS.map((section, si) => (
+                {drawerSections.map((section, si) => (
                   <div key={section.title ?? `sec-${si}`}>
                     {section.title && (
                       <p className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-wide text-slate-400 dark:text-zinc-500">
@@ -469,13 +496,23 @@ export function AppShell({ children }: { children: ReactNode }) {
                       </p>
                     )}
                     <div className="space-y-1">
-                      {section.entries.map(({ label, icon: Icon, page: target, about }) => (
+                      {section.entries.map(({ label, icon: Icon, page: target, about, action }) => (
                         <button
                           key={label}
                           type="button"
-                          onClick={() => (about ? openAbout() : target && goTo(target))}
+                          onClick={() => {
+                            if (action === 'modo-completo') {
+                              setInterfaceMode('completo');
+                              setDrawerOpen(false);
+                              return;
+                            }
+                            if (about) openAbout();
+                            else if (target) goTo(target);
+                          }}
                           aria-current={!about && target && page === target ? 'page' : undefined}
-                          className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition ${
+                          className={`flex w-full items-center gap-3 rounded-xl px-3 transition ${
+                            simples ? 'py-3.5 text-base' : 'py-2.5 text-sm'
+                          } ${
                             !about && target && page === target
                               ? 'bg-accent-soft font-semibold text-accent'
                               : 'text-slate-600 hover:bg-slate-100 hover:text-slate-800 dark:text-zinc-400 dark:hover:bg-zinc-800/70 dark:hover:text-zinc-200'
@@ -623,6 +660,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         onClose={() => setQuickMenuOpen(false)}
         onSelect={handleQuickChoice}
         anchor={quickMenuAnchor}
+        simple={simples}
       />
     </div>
   );
