@@ -36,7 +36,6 @@ import {
   buildResumoSeries,
   formatResumoCustomRange,
   formatResumoPeriodRange,
-  keyToYearMonth,
   loadResumoChartCustomRange,
   monthKeyToISO,
   resumoChartDataBounds,
@@ -67,7 +66,6 @@ import {
   type ResumoChartShow,
   type ResumoChartType,
 } from '../lib/resumo-chart';
-import { MONTHS_SHORT } from '../types/index.js';
 import { Money } from './ui/Money';
 import { Card } from './ui/Card';
 import { EmptyState } from './ui/EmptyState';
@@ -157,7 +155,6 @@ function ChartOptionsMenu({
   chartType,
   period,
   customRange,
-  dataBounds,
   currentRange,
   show,
   includeFuture,
@@ -177,7 +174,6 @@ function ChartOptionsMenu({
   chartType: ResumoChartType;
   period: ResumoChartPeriod;
   customRange: ResumoChartCustomRange | null;
-  dataBounds: { firstKey: number; lastKey: number };
   currentRange: ResumoChartCustomRange;
   show: ResumoChartShow;
   includeFuture: boolean;
@@ -336,7 +332,6 @@ function ChartOptionsMenu({
     <PeriodPickerPanel
       menuTop={top}
       menuLeft={left}
-      bounds={dataBounds}
       initial={period === 'personalizado' && customRange ? customRange : currentRange}
       onApply={(range) => {
         onApplyCustomRange(range);
@@ -355,24 +350,24 @@ function ChartOptionsMenu({
 }
 
 // ── Painel "Período de:" (intervalo personalizado) ─────────────────────────
-// Segunda caixinha por cima do menu ⋮, com dois seletores de mês/ano
-// ("De:" e "Até:") e os botões Aplicar e Cancelar. Fica no mesmo lugar
-// do menu (cobrindo-o) e com zIndex maior; o menu ignora cliques dentro
-// dele, e o Esc fecha primeiro o painel, depois o menu. Os seletores são
-// <select> nativos (o seletor próprio do app abriria o painel dele por
-// baixo desta caixinha).
+// Segunda caixinha por cima do menu ⋮, com dois campos de data ("De:" e
+// "Até:") iguais aos do formulário de despesa/receita e os botões
+// Aplicar e Cancelar. O campo abre o calendário nativo, que permite
+// escolher qualquer mês/ano — inclusive antes do primeiro mês com
+// lançamentos (ex.: dez/2026, quando os dados começam em jan/2027).
+// Só o mês da data escolhida vale (o dia é ignorado). Fica no mesmo
+// lugar do menu (cobrindo-o) e com zIndex maior; o menu ignora cliques
+// dentro dele, e o Esc fecha primeiro o painel, depois o menu.
 
 function PeriodPickerPanel({
   menuTop,
   menuLeft,
-  bounds,
   initial,
   onApply,
   onCancel,
 }: {
   menuTop: number;
   menuLeft: number;
-  bounds: { firstKey: number; lastKey: number };
   initial: ResumoChartCustomRange;
   onApply: (range: ResumoChartCustomRange) => void;
   onCancel: () => void;
@@ -388,21 +383,29 @@ function PeriodPickerPanel({
   const [toYear, setToYear] = useState(to0.year);
   const [toMonth, setToMonth] = useState(to0.month);
 
-  const { year: minYear } = keyToYearMonth(bounds.firstKey);
-  const { year: maxYear } = keyToYearMonth(bounds.lastKey);
-  const years: number[] = [];
-  for (let y = minYear; y <= maxYear; y++) years.push(y);
-
   const fromKey = fromYear * 12 + (fromMonth - 1);
   const toKey = toYear * 12 + (toMonth - 1);
   const valid = fromKey <= toKey;
   const iso = (y: number, m: number) => `${y}-${String(m).padStart(2, '0')}`;
+  // O campo de data precisa de um dia; usa sempre o dia 1 do mês.
+  const dateValue = (y: number, m: number) => `${iso(y, m)}-01`;
+  const onDateChange =
+    (setYear: (y: number) => void, setMonth: (m: number) => void) =>
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const value = e.target.value;
+      if (!value) return; // campo limpo: mantém o mês anterior
+      const { year, month } = parseISO(value);
+      if (Number.isFinite(year) && Number.isFinite(month)) {
+        setYear(year);
+        setMonth(month);
+      }
+    };
 
   // Na tela estreita, a caixinha não pode sair da tela para a direita.
   const left = Math.max(8, Math.min(menuLeft, window.innerWidth - 308));
 
-  const selectClass =
-    'rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200';
+  const dateClass =
+    'min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm text-slate-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 [color-scheme:light] dark:[color-scheme:dark]';
 
   return createPortal(
     <div
@@ -418,58 +421,27 @@ function PeriodPickerPanel({
       <div className="flex flex-col gap-2 px-1">
         <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-zinc-200">
           <span className="w-9 shrink-0">De:</span>
-          <select
-            aria-label="Mês inicial"
-            value={fromMonth}
-            onChange={(e) => setFromMonth(Number(e.target.value))}
-            className={`${selectClass} min-w-0 flex-1`}
-          >
-            {MONTHS_SHORT.map((name, i) => (
-              <option key={name} value={i + 1}>
-                {name}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Ano inicial"
-            value={fromYear}
-            onChange={(e) => setFromYear(Number(e.target.value))}
-            className={`${selectClass} w-[76px] shrink-0`}
-          >
-            {years.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
+          <input
+            type="date"
+            aria-label="Data inicial"
+            value={dateValue(fromYear, fromMonth)}
+            onChange={onDateChange(setFromYear, setFromMonth)}
+            className={dateClass}
+          />
         </label>
         <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-zinc-200">
           <span className="w-9 shrink-0">Até:</span>
-          <select
-            aria-label="Mês final"
-            value={toMonth}
-            onChange={(e) => setToMonth(Number(e.target.value))}
-            className={`${selectClass} min-w-0 flex-1`}
-          >
-            {MONTHS_SHORT.map((name, i) => (
-              <option key={name} value={i + 1}>
-                {name}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="Ano final"
-            value={toYear}
-            onChange={(e) => setToYear(Number(e.target.value))}
-            className={`${selectClass} w-[76px] shrink-0`}
-          >
-            {years.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
+          <input
+            type="date"
+            aria-label="Data final"
+            value={dateValue(toYear, toMonth)}
+            onChange={onDateChange(setToYear, setToMonth)}
+            className={dateClass}
+          />
         </label>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          Vale o mês da data escolhida — toque no campo para abrir o calendário.
+        </p>
         {!valid && (
           <p className="text-xs text-red-500">A data inicial precisa ser anterior à final.</p>
         )}
@@ -1057,7 +1029,6 @@ export function ResumoChart() {
           chartType={chartType}
           period={period}
           customRange={customRange}
-          dataBounds={dataBounds}
           currentRange={seriesRange}
           show={show}
           includeFuture={includeFuture}
