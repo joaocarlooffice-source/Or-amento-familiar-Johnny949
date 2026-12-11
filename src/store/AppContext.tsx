@@ -21,9 +21,9 @@ import {
   type GitHubConfig,
   type SyncStatus,
 } from '../lib/github-sync';
-import { uid } from '../lib/format';
+import { addMonthsISO, uid } from '../lib/format';
 import { expandNewTransaction } from '../lib/tx-expand';
-import { followingGroupTransactions } from '../lib/tx-group';
+import { followingGroupTransactions, hasInstallmentSuffix, stripInstallmentSuffix } from '../lib/tx-group';
 import { applyAccent, applyThemeColor, loadAccent, type AccentId } from '../lib/theme';
 import { loadResumoChartColors, saveResumoChartColors, type ResumoChartColors } from '../lib/resumo-chart';
 
@@ -68,6 +68,10 @@ type Action =
   | { type: 'ADD_TX'; tx: NewTransactionInput }
   | { type: 'UPDATE_TX'; tx: Transaction }
   | { type: 'UPDATE_TX_AND_FOLLOWING_STATUS'; id: string; status: TxStatus }
+  /** Reaplica o parcelamento a partir da parcela editada (tx): quantidade,
+      valor e data valem para ela e as seguintes; as anteriores nunca mudam.
+      groupId é o grupo original (tx pode já não ter recurring, ex.: N=1). */
+  | { type: 'UPDATE_INSTALLMENT_PLAN'; tx: Transaction; groupId: string }
   | { type: 'DELETE_TX'; id: string }
   | { type: 'DELETE_TX_AND_FOLLOWING'; id: string }
   | { type: 'ADD_CARD'; card: Omit<Card, 'id'> }
@@ -178,6 +182,80 @@ export function reducer(state: AppState, action: Action): AppState {
           ids.has(t.id) ? { ...t, status: action.status, updatedAt: now } : t,
         ),
       };
+    }
+    case 'UPDATE_INSTALLMENT_PLAN': {
+      // Edição do parcelamento: quantidade, valor e data valem para a
+      // parcela editada e as seguintes; as anteriores nunca mudam.
+      // Âncora é o número ORIGINAL da parcela (do estado, não do tx
+      // editado — a edição pode ter renumerado a parcela atual).
+      const edited = action.tx;
+      const existing = state.transactions.find((t) => t.id === edited.id);
+      if (!existing || !action.groupId) return state;
+      const anchor = existing.recurring?.installmentNumber ?? 1;
+      const newTotal = edited.recurring?.installmentsTotal ?? 1;
+      // Segurança: o número da parcela atual nunca passa do total novo
+      // (o formulário já impede, com validação e clamp).
+      const newNumber = Math.min(edited.recurring?.installmentNumber ?? anchor, newTotal);
+      if (newTotal < 1 || newNumber < 1) return state;
+      const editedFixed: Transaction =
+        edited.recurring && edited.recurring.installmentNumber !== newNumber
+          ? { ...edited, recurring: { ...edited.recurring, installmentNumber: newNumber } }
+          : edited;
+      const group = state.transactions.filter((t) => t.recurring?.groupId === action.groupId);
+      const following = group.filter(
+        (t) => t.id !== edited.id && (t.recurring?.installmentNumber ?? 0) > anchor,
+      );
+      const maxNumber = Math.max(anchor, ...group.map((t) => t.recurring?.installmentNumber ?? 0));
+      // Seguintes que permanecem no plano: novo valor, novas datas
+      // (mensais a partir da data nova da parcela atual) e novo total.
+      // A descrição ganha o sufixo do plano novo (só se já tinha um).
+      const kept = new Map<string, Transaction>();
+      for (const t of following) {
+        const n = t.recurring!.installmentNumber!;
+        if (n > newTotal) continue; // fora do plano novo — excluída abaixo
+        kept.set(t.id, {
+          ...t,
+          amount: edited.amount,
+          date: addMonthsISO(edited.date, n - newNumber),
+          description: hasInstallmentSuffix(t.description)
+            ? `${stripInstallmentSuffix(t.description)} (${n}/${newTotal})`
+            : t.description,
+          recurring: { ...t.recurring!, installmentsTotal: newTotal },
+          updatedAt: now,
+        });
+      }
+      // Parcelas novas: dos números depois do maior existente até o total.
+      const created: Transaction[] = [];
+      for (let n = maxNumber + 1; n <= newTotal; n++) {
+        created.push({
+          ...editedFixed,
+          id: uid(),
+          date: addMonthsISO(edited.date, n - newNumber),
+          description: `${stripInstallmentSuffix(edited.description)} (${n}/${newTotal})`,
+          amount: edited.amount,
+          status: 'pendente',
+          recurring: { frequency: 'mensal', installmentsTotal: newTotal, installmentNumber: n, groupId: action.groupId },
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+      // Exclui as seguintes fora do plano novo; atualiza a parcela
+      // editada e as seguintes que permanecem.
+      const transactions = state.transactions
+        .filter(
+          (t) =>
+            !(
+              t.recurring?.groupId === action.groupId &&
+              t.id !== edited.id &&
+              (t.recurring?.installmentNumber ?? 0) > anchor &&
+              (t.recurring?.installmentNumber ?? 0) > newTotal
+            ),
+        )
+        .map((t) => {
+          if (t.id === edited.id) return { ...editedFixed, updatedAt: now };
+          return kept.get(t.id) ?? t;
+        });
+      return { ...state, transactions: [...transactions, ...created] };
     }
     case 'DELETE_TX': {
       const tx = state.transactions.find((t) => t.id === action.id);

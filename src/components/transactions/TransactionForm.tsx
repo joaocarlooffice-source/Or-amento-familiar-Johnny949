@@ -223,7 +223,7 @@ export function TransactionForm({
     // preferência de VOU DIGITAR for "total", o campo abre com o total
     // (parcela × N); se for "parcela", abre com o valor guardado.
     const n = initial.recurring?.installmentsTotal ?? 1;
-    const parcelada = initial.type === 'despesa' && !initial.cardId && n > 1;
+    const parcelada = initial.type === 'despesa' && n > 1;
     return formatAmountInput(
       parcelada && loadTxValueMode() === 'total' ? roundCents(initial.amount * n) : initial.amount,
     );
@@ -236,11 +236,23 @@ export function TransactionForm({
   // somente esta parcela entra como Paga; true = esta e as seguintes.
   const [efetivarSeguintes, setEfetivarSeguintes] = useState(false);
   // Pop-up de edição de parcela: mudar o Efetivada pergunta se as
-  // seguintes recebem o mesmo status.
+  // seguintes recebem o mesmo status. planChanged: a edição também
+  // mudou o parcelamento (quantidade/valor/data) — o pop-up confirma
+  // o status e o plano é aplicado junto.
   const [pendingStatusEdit, setPendingStatusEdit] = useState<{
     tx: Transaction;
     status: TxStatus;
     followingCount: number;
+    planChanged: boolean;
+  } | null>(null);
+  // Pop-up de redução do parcelamento: diminuir o N excluindo parcelas
+  // futuras pede confirmação antes de salvar.
+  const [pendingPlanReduce, setPendingPlanReduce] = useState<{
+    tx: Transaction;
+    removedNumbers: number[];
+    total: number;
+    planChanged: boolean;
+    finalStatus: TxStatus;
   } | null>(null);
   const [subcategory, setSubcategory] = useState(initial?.subcategory ?? '');
   const [tagsStr, setTagsStr] = useState((initial?.tags ?? []).join(', '));
@@ -377,10 +389,11 @@ export function TransactionForm({
   const repeatN = clampCount(repeatStr, 24);
   // Edição de uma despesa parcelada sem cartão: o bloco de parcelamento
   // aparece preenchido (N e parcela atual já vêm do lançamento).
+  // Vale também para a compra no cartão: o mesmo bloco edita o plano
+  // (quantidade, valor e data) nos dois casos.
   const isEditingParcelada =
     isEditing &&
     initial?.type === 'despesa' &&
-    !initial?.cardId &&
     (initial?.recurring?.installmentsTotal ?? 1) > 1;
   const showPlainBlock = type === 'despesa' && !isCardPurchase && (!isEditing || isEditingParcelada);
   const plainActive = showPlainBlock && (!isEditing ? plainKind === 'parcelado' : true);
@@ -415,7 +428,7 @@ export function TransactionForm({
   const preview =
     isCardPurchase && cardKind === 'credito' && installmentsN > 1 && base > 0
       ? buildInstallmentPreview({ total: cardTotal, count: installmentsN, first: firstN, startDate: date })
-      : !isEditing && plainActive && installmentsN > 1 && base > 0
+      : plainActive && installmentsN > 1 && base > 0
         ? buildInstallmentPreview({ total: plainTotal, count: installmentsN, first: firstN, startDate: date })
         : [];
   const showRepeat =
@@ -657,6 +670,19 @@ export function TransactionForm({
         : 'pendente';
 
     if (initial) {
+      // Edição de parcelada: a parcela atual é a âncora (número
+      // original) — o total novo não pode ser menor que ela, senão a
+      // parcela atual ficaria fora do plano.
+      const anchorNum = initial.recurring?.installmentNumber ?? 1;
+      const oldTotal = initial.recurring?.installmentsTotal ?? 1;
+      if (isEditingParcelada && installmentsN < anchorNum) {
+        toast({
+          title: 'Total menor que a parcela atual',
+          description: `Você está na ${anchorNum}ª parcela — o total não pode ser menor que ${anchorNum}.`,
+          kind: 'error',
+        });
+        return;
+      }
       const editedTx: Transaction = {
         ...initial,
         description: description.trim(),
@@ -676,32 +702,67 @@ export function TransactionForm({
         account: cleanCardId ? undefined : account,
         transferFrom: undefined,
         transferTo: undefined,
-        // Edição de parcelada: o bloco permite alterar N e a parcela
-        // atual — vale para ESTA parcela; as outras do grupo não mudam.
-        ...(isEditingParcelada && installmentsN > 1
+        // Edição de parcelada: o plano (total e número da parcela atual)
+        // vai junto — o reducer reaplica quantidade, valor e data às
+        // seguintes. Sem plano (N=1), a parcela vira lançamento único.
+        ...(isEditingParcelada
           ? {
-              recurring: {
-                frequency: 'mensal' as const,
-                installmentsTotal: installmentsN,
-                installmentNumber: firstN,
-                groupId: initial.recurring?.groupId,
-              },
+              recurring:
+                installmentsN > 1
+                  ? {
+                      frequency: 'mensal' as const,
+                      installmentsTotal: installmentsN,
+                      installmentNumber: firstN,
+                      groupId: initial.recurring?.groupId,
+                    }
+                  : undefined,
             }
           : {}),
       };
-      // Mudar o Efetivada de uma parcela com seguintes abre o pop-up:
-      // aplicar o novo status só a ela ou a ela e às seguintes.
-      const following =
-        initial.recurring?.groupId != null
-          ? followingGroupTransactions(state.transactions, initial)
-          : [];
-      if (finalStatus !== initial.status && following.length > 0) {
-        setPendingStatusEdit({ tx: editedTx, status: finalStatus, followingCount: following.length });
-        return;
+      // Descrição com o sufixo do plano antigo (" (2/3)"): atualiza
+      // para o total novo (ou remove, se virou à vista). Só quando o
+      // sufixo é o do plano — uma descrição digitada diferente fica
+      // como o usuário escreveu.
+      if (isEditingParcelada) {
+        const oldSuffix = ` (${anchorNum}/${oldTotal})`;
+        if (editedTx.description.endsWith(oldSuffix)) {
+          const baseDesc = editedTx.description.slice(0, -oldSuffix.length);
+          editedTx.description =
+            installmentsN > 1 ? `${baseDesc} (${firstN}/${installmentsN})` : baseDesc;
+        }
       }
-      dispatch({ type: 'UPDATE_TX', tx: editedTx });
-      toast({ title: 'Lançamento atualizado', description: description.trim(), kind: 'success' });
-      onDone();
+      // O plano mudou? Quantidade, valor, data ou número da parcela.
+      const planChanged =
+        isEditingParcelada &&
+        (installmentsN !== oldTotal ||
+          finalAmount !== initial.amount ||
+          date !== initial.date ||
+          firstN !== anchorNum);
+      // Redução que exclui parcelas futuras: confirmar antes de salvar.
+      // A lista usa o número ORIGINAL da parcela (a âncora do reducer):
+      // as anteriores nunca entram, mesmo que a parcela tenha sido
+      // renumerada no formulário.
+      if (planChanged && installmentsN < oldTotal) {
+        const followingByAnchor =
+          initial.recurring?.groupId != null
+            ? followingGroupTransactions(state.transactions, initial)
+            : [];
+        const removedNumbers = followingByAnchor
+          .map((t) => t.recurring?.installmentNumber ?? 0)
+          .filter((n) => n > installmentsN)
+          .sort((a, b) => a - b);
+        if (removedNumbers.length > 0) {
+          setPendingPlanReduce({
+            tx: editedTx,
+            removedNumbers,
+            total: installmentsN,
+            planChanged,
+            finalStatus,
+          });
+          return;
+        }
+      }
+      commitEditedTx(editedTx, planChanged, finalStatus);
       return;
     }
 
@@ -768,16 +829,73 @@ export function TransactionForm({
   const confirmStatusEdit = (scope: 'only' | 'following') => {
     const pending = pendingStatusEdit;
     if (!pending) return;
-    // O status das seguintes é aplicado ANTES da edição completa, para
-    // valer a numeração antiga do grupo (a edição pode mudar o número
-    // da parcela atual).
-    if (scope === 'following') {
-      dispatch({ type: 'UPDATE_TX_AND_FOLLOWING_STATUS', id: pending.tx.id, status: pending.status });
+    if (pending.planChanged) {
+      // Com mudança de plano, o plano é aplicado ANTES do status, para
+      // o status "seguintes" valer sobre o grupo já refeito (inclui as
+      // parcelas novas; as excluídas já saíram). O groupId vem do
+      // lançamento original — com N=1 o editado já não tem recurring.
+      dispatch({
+        type: 'UPDATE_INSTALLMENT_PLAN',
+        tx: pending.tx,
+        groupId: pending.tx.recurring?.groupId ?? initial?.recurring?.groupId ?? '',
+      });
+      if (scope === 'following') {
+        dispatch({ type: 'UPDATE_TX_AND_FOLLOWING_STATUS', id: pending.tx.id, status: pending.status });
+      }
+    } else {
+      // Sem mudança de plano, vale o comportamento antigo: o status das
+      // seguintes é aplicado ANTES da edição completa, para valer a
+      // numeração antiga do grupo (a edição pode mudar o número da
+      // parcela atual).
+      if (scope === 'following') {
+        dispatch({ type: 'UPDATE_TX_AND_FOLLOWING_STATUS', id: pending.tx.id, status: pending.status });
+      }
+      dispatch({ type: 'UPDATE_TX', tx: pending.tx });
     }
-    dispatch({ type: 'UPDATE_TX', tx: pending.tx });
     setPendingStatusEdit(null);
     toast({ title: 'Lançamento atualizado', description: pending.tx.description, kind: 'success' });
     onDone();
+  };
+
+  /**
+   * Salva a edição de um lançamento (após a confirmação de redução, se
+   * houve): se o Efetivada mudou e há seguintes, abre o pop-up de
+   * status; senão, salva direto — com o plano refeito quando o
+   * parcelamento mudou, ou só a parcela quando não mudou.
+   */
+  const commitEditedTx = (editedTx: Transaction, planChanged: boolean, finalStatus: TxStatus) => {
+    const following = editedTx.recurring?.groupId
+      ? followingGroupTransactions(state.transactions, editedTx)
+      : [];
+    if (finalStatus !== initial!.status && following.length > 0) {
+      setPendingStatusEdit({ tx: editedTx, status: finalStatus, followingCount: following.length, planChanged });
+      return;
+    }
+    if (planChanged) {
+      dispatch({
+        type: 'UPDATE_INSTALLMENT_PLAN',
+        tx: editedTx,
+        groupId: editedTx.recurring?.groupId ?? initial!.recurring?.groupId ?? '',
+      });
+    } else {
+      dispatch({ type: 'UPDATE_TX', tx: editedTx });
+    }
+    toast({ title: 'Lançamento atualizado', description: editedTx.description, kind: 'success' });
+    onDone();
+  };
+
+  /** Confirma o pop-up de redução: exclui as parcelas futuras e salva. */
+  const confirmPlanReduce = () => {
+    const pending = pendingPlanReduce;
+    if (!pending) return;
+    setPendingPlanReduce(null);
+    commitEditedTx(pending.tx, pending.planChanged, pending.finalStatus);
+  };
+
+  /** "a parcela 4" / "as parcelas 4 e 5" / "as parcelas 4, 5 e 6". */
+  const formatParcelList = (nums: number[]): string => {
+    if (nums.length === 1) return `a parcela ${nums[0]}`;
+    return `as parcelas ${nums.slice(0, -1).join(', ')} e ${nums[nums.length - 1]}`;
   };
 
   const dateLabel =
@@ -858,7 +976,44 @@ export function TransactionForm({
             </button>
           </div>
           <p className="text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
-            As outras alterações valem só para esta parcela; as parcelas anteriores nunca mudam.
+            As alterações do parcelamento (quantidade, valor e data) valem para esta parcela e as
+            seguintes; as demais valem só para esta parcela. As anteriores nunca mudam.
+          </p>
+        </div>
+      )}
+    </Modal>
+  );
+  const planReduceModalEl = (
+    <Modal
+      open={pendingPlanReduce !== null}
+      onClose={() => setPendingPlanReduce(null)}
+      title="Reduzir o parcelamento?"
+    >
+      {pendingPlanReduce && (
+        <div className="space-y-4">
+          <p className="text-sm leading-relaxed text-slate-600 dark:text-zinc-300">
+            Reduzir para {pendingPlanReduce.total}x vai excluir{' '}
+            {formatParcelList(pendingPlanReduce.removedNumbers)}. As parcelas anteriores não mudam.
+            Continuar?
+          </p>
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={confirmPlanReduce}
+              className="w-full rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 active:scale-[0.98]"
+            >
+              Sim, reduzir e salvar
+            </button>
+            <button
+              type="button"
+              onClick={() => setPendingPlanReduce(null)}
+              className="w-full rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-500 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:text-slate-400 dark:hover:bg-zinc-800"
+            >
+              Cancelar
+            </button>
+          </div>
+          <p className="text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
+            As parcelas excluídas somem do orçamento — essa ação não tem desfazer.
           </p>
         </div>
       )}
@@ -982,6 +1137,16 @@ export function TransactionForm({
             }
           />
 
+          {/* Edição de parcelada no simples: o valor e a data novos
+              valem também para as seguintes (mesma regra do completo). */}
+          {isEditingParcelada && (
+            <p className="text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
+              Parcela {initial.recurring?.installmentNumber} de{' '}
+              {initial.recurring?.installmentsTotal} — o novo valor e a nova data valem também
+              para as parcelas seguintes; as anteriores não mudam.
+            </p>
+          )}
+
           <p className="text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
             Titular: Casal · Conta corrente · À vista (sem parcelas). Para mudar esses e outros
             detalhes, volte ao modo Completo em Configurações.
@@ -1005,6 +1170,7 @@ export function TransactionForm({
         </form>
         {calculatorEl}
         {statusModalEl}
+        {planReduceModalEl}
       </>
     );
   }
@@ -1258,7 +1424,9 @@ export function TransactionForm({
                   {/* Prévia das parcelas */}
                   {preview.length > 0 && (
                     <div>
-                      <span className={labelCls}>Prévia das parcelas que serão geradas</span>
+                      <span className={labelCls}>
+                        {isEditing ? 'Prévia do novo parcelamento' : 'Prévia das parcelas que serão geradas'}
+                      </span>
                       <ul className="max-h-44 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200/80 bg-white dark:divide-zinc-800 dark:border-zinc-700 dark:bg-zinc-900">
                         {preview.map((p) => (
                           <li key={p.number} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
@@ -1288,7 +1456,8 @@ export function TransactionForm({
               no cartão, com os rótulos adaptados. Na criação, Parcelado
               mostra VOU DIGITAR / total / vezes / parcela inicial / prévia;
               À vista gera 1 lançamento. Na edição de uma parcelada, o bloco
-              vem preenchido e vale para aquela parcela. */}
+              vem preenchido e quantidade, valor e data valem para aquela
+              parcela e as seguintes; as anteriores não mudam. */}
           {showPlainBlock && (
             <div className="space-y-4 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-zinc-800 dark:bg-zinc-800/40">
               <h3 className="text-sm font-bold text-slate-800 dark:text-zinc-100">Parcelamento</h3>
@@ -1409,7 +1578,9 @@ export function TransactionForm({
                   {/* Prévia das parcelas */}
                   {preview.length > 0 && (
                     <div>
-                      <span className={labelCls}>Prévia das parcelas que serão geradas</span>
+                      <span className={labelCls}>
+                        {isEditing ? 'Prévia do novo parcelamento' : 'Prévia das parcelas que serão geradas'}
+                      </span>
                       <ul className="max-h-44 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200/80 bg-white dark:divide-zinc-800 dark:border-zinc-700 dark:bg-zinc-900">
                         {preview.map((p) => (
                           <li key={p.number} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
@@ -1427,7 +1598,8 @@ export function TransactionForm({
                   {showEfetivar && efetivarControl}
                   {isEditing && (
                     <p className="text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
-                      As alterações valem para esta parcela; as outras parcelas do grupo não mudam.
+                      Quantidade, valor e data valem para esta parcela e as seguintes; as
+                      anteriores não mudam. As demais alterações valem só para esta parcela.
                     </p>
                   )}
                 </>
@@ -1684,6 +1856,9 @@ export function TransactionForm({
 
       {/* Pop-up: mudar o Efetivada de uma parcela com seguintes */}
       {statusModalEl}
+
+      {/* Pop-up: reduzir o parcelamento excluindo parcelas futuras */}
+      {planReduceModalEl}
     </>
   );
 }
