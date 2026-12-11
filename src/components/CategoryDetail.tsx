@@ -59,7 +59,7 @@ export function CategoryDetail({
               <Icon className="h-5 w-5" />
             </span>
             <div className="min-w-0">
-              <p className="truncate text-base font-bold text-slate-900 dark:text-white">{detail.categoryName}</p>
+              <p className="line-clamp-2 break-words text-base font-bold text-slate-900 dark:text-white">{detail.categoryName}</p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {MONTHS_PT[month - 1]} de {year}
               </p>
@@ -124,7 +124,7 @@ export function CategoryDetail({
                 {detail.maior ? (
                   <>
                     <Money value={detail.maior.amount} />
-                    <span className="block max-w-[12rem] truncate text-[11px] font-normal text-slate-400">
+                    <span className="block max-w-[12rem] line-clamp-2 break-words text-[11px] font-normal text-slate-400">
                       {detail.maior.description} · {formatDateBR(detail.maior.date)}
                     </span>
                   </>
@@ -158,10 +158,10 @@ export function CategoryDetail({
                       className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-2 py-2.5 text-left transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.99] dark:hover:bg-zinc-800/70"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium text-slate-900 dark:text-white">
+                        <p className="line-clamp-2 break-words text-sm font-medium text-slate-900 dark:text-white">
                           {tx.description}
                         </p>
-                        <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
                           {formatDateBR(tx.date)}
                           {tx.recurring?.installmentNumber && tx.recurring?.installmentsTotal
                             ? ` · Parcela ${tx.recurring.installmentNumber} de ${tx.recurring.installmentsTotal}`

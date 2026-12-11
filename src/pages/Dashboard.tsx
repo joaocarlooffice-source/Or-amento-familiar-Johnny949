@@ -190,8 +190,8 @@ function DetailTxRow({ tx, sign }: { tx: Transaction; sign: 1 | -1 }) {
         <Icon className="h-4 w-4" />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium text-slate-900 dark:text-white">{tx.description}</p>
-        <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+        <p className="line-clamp-2 break-words text-sm font-medium text-slate-900 dark:text-white">{tx.description}</p>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
           {cat?.name ?? 'Sem categoria'} · {formatDateBR(tx.date)} · {ownerLabel(tx.owner, state.memberNames)}
           {card ? ` · ${card.name}` : ''}
           {tx.recurring?.installmentNumber && tx.recurring?.installmentsTotal
@@ -1236,7 +1236,7 @@ export function Dashboard() {
                           </span>
                           <span className="min-w-0 flex-1">
                             <span className="flex items-baseline justify-between gap-2">
-                              <span className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">
+                              <span className="min-w-0 line-clamp-2 break-words text-left text-sm font-semibold text-slate-800 dark:text-slate-100">
                                 {c.name}
                               </span>
                               <span className="shrink-0 text-sm font-bold text-slate-900 tabular-nums dark:text-white">
@@ -1488,10 +1488,10 @@ export function Dashboard() {
                       <Icon className="h-4 w-4" />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-slate-900 dark:text-white">
+                      <p className="line-clamp-2 break-words text-sm font-medium text-slate-900 dark:text-white">
                         {tx.description}
                       </p>
-                      <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
                         {cat?.name ?? 'Sem categoria'} · {formatDateBR(tx.date)}
                         {tx.cardId ? ` · ${state.cards.find((c) => c.id === tx.cardId)?.name ?? 'Cartão'}` : ''}
                       </p>
@@ -1573,10 +1573,10 @@ export function Dashboard() {
                     </span>
                   )}
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-slate-900 dark:text-white">
+                    <p className="line-clamp-2 break-words text-sm font-medium text-slate-900 dark:text-white">
                       {transferLabel ?? tx.description}
                     </p>
-                    <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
                       {isTransfer
                         ? `Transferência · ${formatDateBR(tx.date)} · ${ownerLabel(tx.owner, state.memberNames)}`
                         : `${cat?.name ?? 'Sem categoria'}${tx.subcategory ? ` · ${tx.subcategory}` : ''} · ${formatDateBR(tx.date)} · ${ownerLabel(tx.owner, state.memberNames)}`}
@@ -1809,7 +1809,7 @@ export function Dashboard() {
                       {detail.maiorReceita ? (
                         <>
                           <Money value={detail.maiorReceita.amount} />
-                          <span className="block max-w-[12rem] truncate text-[11px] font-normal text-slate-400">
+                          <span className="block max-w-[12rem] line-clamp-2 break-words text-[11px] font-normal text-slate-400">
                             {detail.maiorReceita.description}
                           </span>
                         </>
@@ -1854,7 +1854,7 @@ export function Dashboard() {
                       {detail.maiorDespesa ? (
                         <>
                           <Money value={detail.maiorDespesa.amount} />
-                          <span className="block max-w-[12rem] truncate text-[11px] font-normal text-slate-400">
+                          <span className="block max-w-[12rem] line-clamp-2 break-words text-[11px] font-normal text-slate-400">
                             {detail.maiorDespesa.description}
                           </span>
                         </>

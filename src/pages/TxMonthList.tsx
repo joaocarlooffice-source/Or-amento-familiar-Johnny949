@@ -254,8 +254,8 @@ export function TxMonthList({
         >
           <Icon className="h-5 w-5" />
         </span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold text-slate-800 dark:text-zinc-100">
+        <div className="min-w-0 grow shrink basis-[calc(100%-3.25rem)] sm:basis-0">
+          <p className="line-clamp-2 break-words text-sm font-semibold text-slate-800 dark:text-zinc-100">
             {tx.description}
           </p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-zinc-400">
@@ -699,7 +699,7 @@ export function TxMonthList({
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline justify-between gap-2">
-                          <span className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">
+                          <span className="min-w-0 line-clamp-2 break-words text-left text-sm font-semibold text-slate-800 dark:text-slate-100">
                             {c.name}
                           </span>
                           <span className="shrink-0 text-sm font-bold text-slate-900 tabular-nums dark:text-white">
