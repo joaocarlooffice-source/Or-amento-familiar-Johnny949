@@ -16,6 +16,7 @@ export function createEmptyState(): AppState {
     householdName: 'Nossa Família',
     memberNames: { eu: 'Eu', conjuge: 'Cônjuge' },
     openingBalance: 0,
+    closedMonths: [],
     createdAt: now,
   };
 }

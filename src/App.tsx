@@ -20,6 +20,7 @@ import { Contas } from './pages/Contas';
 import { Categorias } from './pages/Categorias';
 import { Calendario } from './pages/Calendario';
 import { Config } from './pages/Config';
+import { Fechamento } from './pages/Fechamento';
 
 function CurrentPage() {
   const { page } = useApp();
@@ -44,6 +45,8 @@ function CurrentPage() {
       return <Categorias />;
     case 'calendario':
       return <Calendario />;
+    case 'fechamento':
+      return <Fechamento />;
     case 'config':
       return <Config />;
     case 'dashboard':

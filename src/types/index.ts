@@ -99,7 +99,31 @@ export interface AppState {
   householdName: string;
   memberNames: { eu: string; conjuge: string };
   openingBalance: number; // saldo inicial (acumulado anterior ao ano vigente)
+  /** Meses fechados (registro do fechamento — sincroniza entre aparelhos).
+      Opcional: dados antigos sem o campo ganham lista vazia na leitura. */
+  closedMonths?: ClosedMonth[];
   createdAt: string;
+}
+
+/**
+ * Registro de um mês fechado: quando fechou e o resumo final do mês
+ * (após a revisão dos pendentes). Fechar não apaga nem altera nada além
+ * dos status marcados na revisão; reabrir só remove este registro.
+ */
+export interface ClosedMonth {
+  year: number;
+  month: number; // 1..12
+  closedAt: string; // ISO — quando o mês foi fechado
+  receitas: number;
+  receitasRecebidas: number;
+  receitasAReceber: number;
+  despesas: number;
+  despesasPagas: number;
+  despesasAPagar: number;
+  saldoMes: number;
+  previsaoFechamento: number;
+  /** Aporte do que sobrou para uma meta, se enviado após o fechamento. */
+  leftover?: { goalId: string; goalName: string; amount: number; sentAt: string };
 }
 
 export type PageKey =
@@ -114,6 +138,7 @@ export type PageKey =
   | 'contas'
   | 'categorias'
   | 'calendario'
+  | 'fechamento'
   | 'config';
 
 export const MONTHS_PT = [

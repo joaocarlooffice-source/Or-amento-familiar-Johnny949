@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeftRight,
   BarChart3,
+  CalendarCheck,
   CalendarDays,
   Check,
   ChevronsLeft,
@@ -49,6 +50,7 @@ const NAV_ITEMS: NavItem[] = [
   { key: 'receitas', label: 'Receitas', icon: TrendingUp },
   { key: 'despesas', label: 'Despesas', icon: TrendingDown },
   { key: 'lancamentos', label: 'Lançamentos', icon: ArrowLeftRight },
+  { key: 'fechamento', label: 'Fechar o mês', icon: CalendarCheck },
   { key: 'contas', label: 'Contas', icon: Landmark },
   { key: 'cartoes', label: 'Cartões', icon: CreditCard },
   { key: 'graficos', label: 'Gráficos', icon: BarChart3 },
@@ -89,6 +91,7 @@ const DRAWER_SECTIONS: DrawerSection[] = [
       { label: 'Receitas', icon: TrendingUp, page: 'receitas' },
       { label: 'Despesas', icon: TrendingDown, page: 'despesas' },
       { label: 'Transações', icon: ArrowLeftRight, page: 'lancamentos' },
+      { label: 'Fechar o mês', icon: CalendarCheck, page: 'fechamento' },
       { label: 'Contas', icon: Landmark, page: 'contas' },
       { label: 'Cartões de crédito', icon: CreditCard, page: 'cartoes' },
     ],

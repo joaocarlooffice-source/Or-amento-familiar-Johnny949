@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
-import type { AppState, Card, Category, Goal, PlannedCell, Transaction, TxStatus, TxType } from '../types';
+import type { AppState, Card, Category, ClosedMonth, Goal, PlannedCell, Transaction, TxStatus, TxType } from '../types';
 import { loadState, saveState } from '../lib/storage';
 import { mergeStates } from '../lib/share';
 import {
@@ -87,6 +87,16 @@ type Action =
   | { type: 'SET_PLANNED'; cell: PlannedCell }
   | { type: 'SET_OPENING_BALANCE'; value: number }
   | { type: 'SET_HOUSEHOLD'; name: string; eu: string; conjuge: string }
+  /** Registra o mês como fechado (com o resumo final). Re-fechar o mesmo
+      mês substitui o registro (nova data e novo resumo). */
+  | { type: 'CLOSE_MONTH'; record: ClosedMonth }
+  /** Reabre o mês: remove o registro de fechamento. Os lançamentos não
+      mudam (nem os status marcados no fechamento). */
+  | { type: 'REOPEN_MONTH'; year: number; month: number }
+  /** Envia o que sobrou do mês fechado para uma meta (aporte): soma ao
+      progresso da meta e registra o envio no mês, para não enviar duas
+      vezes. Não cria lançamento nem despesa. */
+  | { type: 'SEND_MONTH_LEFTOVER'; year: number; month: number; goalId: string; goalName: string; amount: number }
   | { type: 'REPLACE_STATE'; state: AppState }
   | { type: 'MERGE_STATE'; state: AppState }
   | { type: 'RESET_ALL' };
@@ -322,6 +332,46 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, openingBalance: action.value };
     case 'SET_HOUSEHOLD':
       return { ...state, householdName: action.name, memberNames: { eu: action.eu, conjuge: action.conjuge } };
+    case 'CLOSE_MONTH': {
+      const rest = (state.closedMonths ?? []).filter(
+        (c) => !(c.year === action.record.year && c.month === action.record.month),
+      );
+      return { ...state, closedMonths: [...rest, action.record] };
+    }
+    case 'REOPEN_MONTH':
+      return {
+        ...state,
+        closedMonths: (state.closedMonths ?? []).filter(
+          (c) => !(c.year === action.year && c.month === action.month),
+        ),
+      };
+    case 'SEND_MONTH_LEFTOVER': {
+      // Sem registro de fechamento ou já enviado: não faz nada (evita
+      // enviar o que sobrou duas vezes).
+      const record = (state.closedMonths ?? []).find(
+        (c) => c.year === action.year && c.month === action.month,
+      );
+      if (!record || record.leftover || action.amount <= 0) return state;
+      return {
+        ...state,
+        goals: state.goals.map((g) =>
+          g.id === action.goalId ? { ...g, current: g.current + action.amount } : g,
+        ),
+        closedMonths: (state.closedMonths ?? []).map((c) =>
+          c.year === action.year && c.month === action.month
+            ? {
+                ...c,
+                leftover: {
+                  goalId: action.goalId,
+                  goalName: action.goalName,
+                  amount: action.amount,
+                  sentAt: now,
+                },
+              }
+            : c,
+        ),
+      };
+    }
     case 'REPLACE_STATE':
       return action.state;
     case 'MERGE_STATE':
@@ -355,6 +405,9 @@ interface AppContextValue {
   // UI global
   page: string;
   setPage: (p: string) => void;
+  /** Mês que a tela de fechamento deve abrir (o selecionado no Dashboard). */
+  closingMonth: { year: number; month: number } | null;
+  setClosingMonth: (m: { year: number; month: number } | null) => void;
   privacy: boolean;
   togglePrivacy: () => void;
   dark: boolean;
@@ -417,6 +470,7 @@ function isOffline(err: unknown): boolean {
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, undefined, loadState);
   const [page, setPage] = useState('dashboard');
+  const [closingMonth, setClosingMonth] = useState<{ year: number; month: number } | null>(null);
   const [privacy, setPrivacy] = useState(false);
   // ── Tema: modo claro/escuro/sistema + cor de destaque ──────────────────
   const [themeMode, setThemeModeState] = useState<ThemeMode>(loadThemeMode);
@@ -913,6 +967,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AppContextValue>(() => ({
     state, dispatch, page, setPage,
+    closingMonth, setClosingMonth,
     privacy, togglePrivacy: () => setPrivacy((p) => !p),
     dark, toggleDark,
     themeMode, setThemeMode,
@@ -926,7 +981,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     syncNow, saveGithubConfig, clearGithubConfig,
     conflict, resolveConflict,
     dismissGithubSetup, showGithubSetup, setShowGithubSetup,
-  }), [state, page, privacy, dark, toggleDark, themeMode, setThemeMode, interfaceMode, setInterfaceMode, accent, setAccent, chartColors, setChartColors, toast, toasts, quickOpen, setQuickOpen, quickPreset, openQuickAdd, editingTx,
+  }), [state, page, closingMonth, setClosingMonth, privacy, dark, toggleDark, themeMode, setThemeMode, interfaceMode, setInterfaceMode, accent, setAccent, chartColors, setChartColors, toast, toasts, quickOpen, setQuickOpen, quickPreset, openQuickAdd, editingTx,
     pendingDelete, requestDeleteTx, confirmDeleteTx, cancelDeleteTx,
     syncStatus, syncError, githubConfig, githubRepoPrivate,
     syncNow, saveGithubConfig, clearGithubConfig, conflict, resolveConflict,

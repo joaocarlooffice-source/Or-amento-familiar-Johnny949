@@ -409,6 +409,19 @@ export function mergeStatesByTimestamp(local: AppState, remote: AppState): AppSt
     ...remote.planned.filter((p) => !plannedKeys.has(plannedKey(p))),
   ];
 
+  // Meses fechados: união por ano|mês; quando o mês existe nos dois
+  // lados, vence o registro com closedAt maior (reabrir e fechar de novo
+  // gera um registro mais recente). Mesma limitação das exclusões: um mês
+  // reaberto num aparelho pode voltar como fechado na mescla, se o outro
+  // aparelho ainda tiver o registro.
+  const closedKeys = new Map((local.closedMonths ?? []).map((c) => [`${c.year}|${c.month}`, c]));
+  for (const r of remote.closedMonths ?? []) {
+    const key = `${r.year}|${r.month}`;
+    const l = closedKeys.get(key);
+    if (!l || (r.closedAt || '') > (l.closedAt || '')) closedKeys.set(key, r);
+  }
+  const closedMonths = [...closedKeys.values()];
+
   // Nome da família, nomes dos membros e saldo inicial: remoto só vence
   // quando o local está zerado (nenhum lançamento).
   const localIsEmpty = local.transactions.length === 0;
@@ -430,6 +443,7 @@ export function mergeStatesByTimestamp(local: AppState, remote: AppState): AppSt
     householdName,
     memberNames,
     openingBalance,
+    closedMonths,
     createdAt: local.createdAt || remote.createdAt,
   };
 }

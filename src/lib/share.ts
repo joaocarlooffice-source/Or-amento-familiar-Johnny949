@@ -155,6 +155,13 @@ export function mergeStates(current: AppState, imported: AppState): AppState {
   const cardIds = hasId(current.cards);
   const goalIds = hasId(current.goals);
   const plannedKeys = new Set(current.planned.map((p) => `${p.categoryId}|${p.year}|${p.month}`));
+  // Meses fechados: união por ano|mês; vence o registro mais recente.
+  const closedKeys = new Map((current.closedMonths ?? []).map((c) => [`${c.year}|${c.month}`, c]));
+  for (const r of imported.closedMonths ?? []) {
+    const key = `${r.year}|${r.month}`;
+    const l = closedKeys.get(key);
+    if (!l || (r.closedAt || '') > (l.closedAt || '')) closedKeys.set(key, r);
+  }
 
   return {
     ...current,
@@ -166,5 +173,6 @@ export function mergeStates(current: AppState, imported: AppState): AppState {
       ...current.planned,
       ...imported.planned.filter((p) => !plannedKeys.has(`${p.categoryId}|${p.year}|${p.month}`)),
     ],
+    closedMonths: [...closedKeys.values()],
   };
 }

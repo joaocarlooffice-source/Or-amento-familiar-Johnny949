@@ -5,12 +5,14 @@ import {
   ArrowDownRight,
   ArrowLeftRight,
   ArrowUpRight,
+  CalendarCheck,
   CalendarDays,
   ChevronDown,
   ChevronRight,
   ChevronUp,
   CreditCard,
   Landmark,
+  Lock,
   Pencil,
   PiggyBank,
   Receipt,
@@ -50,6 +52,7 @@ import {
   yearSummaries,
 } from '../lib/calc';
 import { ResumoChart } from '../components/ResumoChart';
+import { closedMonthOf } from '../lib/closed-months';
 import { cardDetail, DETAIL_PAGE, type DetailKind } from '../lib/dashboard-detail';
 import { cardsSummary } from '../lib/cards-summary';
 import { setTxMonthInitial } from '../lib/txmonth-handoff';
@@ -211,7 +214,7 @@ function DetailTxRow({ tx, sign }: { tx: Transaction; sign: 1 | -1 }) {
 }
 
 export function Dashboard() {
-  const { state, setQuickOpen, setEditingTx, setPage, requestDeleteTx, interfaceMode } = useApp();
+  const { state, setQuickOpen, setEditingTx, setPage, requestDeleteTx, interfaceMode, setClosingMonth } = useApp();
   /** Modo Simples: só o essencial no Dashboard (3 números grandes +
       lançamentos do mês); os blocos avançados somem. */
   const simples = interfaceMode === 'simples';
@@ -242,6 +245,8 @@ export function Dashboard() {
     () => summarizeMonth(state, year, month, { includeIgnored: resumoConfig.includeIgnorados }),
     [state, year, month, resumoConfig.includeIgnorados],
   );
+  // Mês fechado? Mostra o selo e o botão vira "Mês fechado".
+  const closedMonth = useMemo(() => closedMonthOf(state, year, month), [state, year, month]);
   const acumulado = useMemo(() => {
     const raw = accumulatedBalance(state, year, month, { includeIgnored: resumoConfig.includeIgnorados });
     return resumoConfig.includeOpeningBalance ? raw : raw - state.openingBalance;
@@ -570,15 +575,35 @@ export function Dashboard() {
             Receitas, despesas e saldo do mês — tudo em um só lugar.
           </p>
         </div>
-        <MonthNav
-          year={year}
-          month={month}
-          onChange={(y, m) => {
-            setYear(y);
-            setMonth(m);
-            setSelectedCategoryId(null);
-          }}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          {!simples && closedMonth && (
+            <span className="flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-2 text-xs font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+              <Lock className="h-3.5 w-3.5" /> Fechado
+            </span>
+          )}
+          {!simples && (
+            <button
+              type="button"
+              onClick={() => {
+                setClosingMonth({ year, month });
+                setPage('fechamento');
+              }}
+              className="flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-accent dark:border-zinc-800 dark:bg-[#18181B] dark:text-zinc-200"
+            >
+              <CalendarCheck className="h-4 w-4 text-accent" />
+              {closedMonth ? 'Mês fechado' : 'Fechar o mês'}
+            </button>
+          )}
+          <MonthNav
+            year={year}
+            month={month}
+            onChange={(y, m) => {
+              setYear(y);
+              setMonth(m);
+              setSelectedCategoryId(null);
+            }}
+          />
+        </div>
       </div>
 
       {/* ── Saldo em destaque ───────────────────────────────────
